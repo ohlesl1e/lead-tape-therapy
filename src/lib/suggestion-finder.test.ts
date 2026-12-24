@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { findSuggestion } from './suggestion-finder';
-import { resultingSpecs, type Racquet, type Specs, type Spot } from './specs-calculator';
+import { resultingSpecs, type Racquet, type ChangeableSpecs, type Spot } from './specs-calculator';
 
 const tape = { weightPerCm: 0.1 };
 const racquet: Racquet = {
@@ -9,7 +9,7 @@ const racquet: Racquet = {
 	specs: { weight: 300, balance: 32, swingweight: 300 }
 };
 
-function suggest(target: Specs) {
+function suggest(target: ChangeableSpecs) {
 	const outcome = findSuggestion(racquet, target, tape);
 	if (outcome.kind !== 'suggestion') throw new Error(`No suggestion: ${outcome.kind}`);
 	return outcome;
@@ -65,6 +65,16 @@ describe('a target out of reach', () => {
 		const { specs, misses } = suggest({ weight: 300.5, balance: 32, swingweight: 306 });
 		expect(misses).toEqual(['weight']);
 		expect(specs.weight).toBeGreaterThan(302);
+	});
+});
+
+describe('a target out of reach on every spec', () => {
+	test('never gives up balance to gain weight', () => {
+		// The longest tip strip still leaves the balance too low. Handle strips would add some of the
+		// missing weight, but pull the balance lower still.
+		const { spots, misses } = suggest({ weight: 340, balance: 32.5, swingweight: 310 });
+		expect(spots).toEqual([{ zone: 'inside-hoop', stripCount: 1, stripLength: 20 }]);
+		expect(misses).toEqual(['weight', 'balance', 'swingweight']);
 	});
 });
 

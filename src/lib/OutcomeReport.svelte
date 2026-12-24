@@ -1,11 +1,11 @@
 <script lang="ts">
-	import type { Specs, Spot } from './specs-calculator';
+	import type { ChangeableSpecs, Spot } from './specs-calculator';
 	import type { Outcome, SpecName } from './suggestion-finder';
 
 	interface Props {
 		outcome: Outcome;
-		current: Specs;
-		target: Specs;
+		current: ChangeableSpecs;
+		target: ChangeableSpecs;
 	}
 
 	let { outcome, current, target }: Props = $props();
@@ -61,7 +61,7 @@
 					{#if spot.zone === 'inside-hoop'}
 						<h3>Inside of the hoop, at the tip</h3>
 						<p>{cutting(spot)} Stick it centred on 12 o'clock.</p>
-					{:else}
+					{:else if spot.zone === 'handle'}
 						<h3>Handle, under the grip</h3>
 						<p>
 							{cutting(spot)} Stick them lengthwise, {spot.stripCount / 2} on each side, with every

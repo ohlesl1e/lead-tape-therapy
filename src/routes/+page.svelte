@@ -3,14 +3,14 @@
 	import { PRESET_TAPE_WEIGHT_PER_CM } from '#lib/assumptions.ts';
 	import { readEntries, type FieldErrors } from '#lib/entries.ts';
 	import NumberField from '#lib/NumberField.svelte';
-	import Result from '#lib/Result.svelte';
-	import type { Specs } from '#lib/specs-calculator.ts';
+	import OutcomeReport from '#lib/OutcomeReport.svelte';
+	import type { ChangeableSpecs } from '#lib/specs-calculator.ts';
 	import { findSuggestion, type Outcome } from '#lib/suggestion-finder.ts';
 
 	let ready = $state(false);
 	let errors: FieldErrors = $state({});
-	let result: { outcome: Outcome; current: Specs; target: Specs } | undefined = $state.raw();
-	let resultHeading: HTMLHeadingElement | undefined = $state();
+	let report: { outcome: Outcome; current: ChangeableSpecs; target: ChangeableSpecs } | undefined = $state.raw();
+	let reportHeading: HTMLHeadingElement | undefined = $state();
 
 	// Until the page's script is running, submitting would only reload the page.
 	onMount(() => {
@@ -24,20 +24,20 @@
 		const entries = readEntries((name) => String(data.get(name) ?? ''));
 		if ('errors' in entries) {
 			errors = entries.errors;
-			result = undefined;
+			report = undefined;
 			await tick();
 			form.querySelector<HTMLInputElement>('[aria-invalid]')?.focus();
 			return;
 		}
 		const { racquet, target } = entries;
 		errors = {};
-		result = {
+		report = {
 			outcome: findSuggestion(racquet, target, { weightPerCm: PRESET_TAPE_WEIGHT_PER_CM }),
 			current: racquet.specs,
 			target
 		};
 		await tick();
-		resultHeading?.focus();
+		reportHeading?.focus();
 	}
 </script>
 
@@ -45,19 +45,19 @@
 	<title>Lead Tape Therapy</title>
 	<meta
 		name="description"
-		content="Work out which strips of lead tape take a tennis racquet to the specs you want."
+		content="Work out which strips of lead tape take a tennis racquet from its current specs to its target specs."
 	/>
 </svelte:head>
 
 <main>
 	<h1>Lead Tape Therapy</h1>
 	<p>
-		Enter your racquet's specs and the specs you want. You'll get strips of 1/4 inch lead tape to
-		cut, and where to stick them. To match two racquets, use the second one's specs as the target.
+		Enter your racquet's current specs and your target specs. You'll get strips of 1/4 inch lead tape to
+		cut, and where to stick them. To match two racquets, use the second one's specs as the target specs.
 	</p>
 
-	<!-- Any edit clears the result, so it can never disagree with the entries above it. -->
-	<form novalidate onsubmit={suggest} oninput={() => (result = undefined)}>
+	<!-- Any edit clears the report, so it can never disagree with the entries above it. -->
+	<form novalidate onsubmit={suggest} oninput={() => (report = undefined)}>
 		<fieldset>
 			<legend>Racquet</legend>
 			<p>Measure the hoop from outside edge to outside edge.</p>
@@ -87,12 +87,12 @@
 		<button disabled={!ready}>Suggest tape</button>
 	</form>
 
-	{#if result}
-		<section aria-labelledby="result-heading">
-			<h2 id="result-heading" tabindex="-1" bind:this={resultHeading}>
-				{result.outcome.kind === 'suggestion' ? 'Suggestion' : 'No tape to suggest'}
+	{#if report}
+		<section aria-labelledby="report-heading">
+			<h2 id="report-heading" tabindex="-1" bind:this={reportHeading}>
+				{report.outcome.kind === 'suggestion' ? 'Suggestion' : 'No tape to suggest'}
 			</h2>
-			<Result {...result} />
+			<OutcomeReport {...report} />
 		</section>
 	{/if}
 </main>

@@ -1,4 +1,4 @@
-import type { Racquet, Specs } from './specs-calculator';
+import type { Racquet, ChangeableSpecs } from './specs-calculator';
 
 /** The form's fields, with the range each entry must fall in to make sense as a racquet. */
 export const FIELDS = {
@@ -20,7 +20,7 @@ export type FieldErrors = Partial<Record<FieldName, string>>;
 /** Reads the form's text into numbers, or says what is wrong with each field. */
 export function readEntries(
 	textOf: (name: FieldName) => string
-): { racquet: Racquet; target: Specs } | { errors: FieldErrors } {
+): { racquet: Racquet; target: ChangeableSpecs } | { errors: FieldErrors } {
 	const values = {} as Record<FieldName, number>;
 	const errors: FieldErrors = {};
 	for (const name of Object.keys(FIELDS) as FieldName[]) {

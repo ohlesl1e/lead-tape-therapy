@@ -19,8 +19,8 @@ import { insideOutline, straightStrip, tipStrip, type Hoop } from './hoop-geomet
 
 const SWINGWEIGHT_AXIS = 10;
 
-/** Weight in g, balance in cm from the butt, swingweight in kg·cm². */
-export interface Specs {
+/** The specs tape can change, so not length. Weight in g, balance in cm from the butt, swingweight in kg·cm². */
+export interface ChangeableSpecs {
 	weight: number;
 	balance: number;
 	swingweight: number;
@@ -30,7 +30,7 @@ export interface Specs {
 export interface Racquet {
 	length: number;
 	hoop: Hoop;
-	specs: Specs;
+	specs: ChangeableSpecs;
 }
 
 export interface Tape {
@@ -79,7 +79,7 @@ export function addedBySpot(
 	};
 }
 
-export function addToSpecs(specs: Specs, additions: Addition[]): Specs {
+export function addToSpecs(specs: ChangeableSpecs, additions: Addition[]): ChangeableSpecs {
 	let { weight, swingweight } = specs;
 	let moment = specs.weight * specs.balance;
 	for (const addition of additions) {
@@ -90,7 +90,7 @@ export function addToSpecs(specs: Specs, additions: Addition[]): Specs {
 	return { weight, balance: moment / weight, swingweight };
 }
 
-export function resultingSpecs(racquet: Racquet, spots: Spot[], tape: Tape): Specs {
+export function resultingSpecs(racquet: Racquet, spots: Spot[], tape: Tape): ChangeableSpecs {
 	return addToSpecs(
 		racquet.specs,
 		spots.map((spot) => addedBySpot(racquet, spot, tape))
