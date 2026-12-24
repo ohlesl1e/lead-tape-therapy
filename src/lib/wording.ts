@@ -1,5 +1,5 @@
 import type { Hour } from './hoop-geometry';
-import type { Spot } from './specs-calculator';
+import { stripsToCut, type Spot } from './specs-calculator';
 import type { SpecName } from './suggestion-finder';
 
 /** How each hoop position is named to the player. */
@@ -33,6 +33,31 @@ export function spotName(spot: Spot): string {
 			return 'Handle, under the grip';
 		case 'butt-cap':
 			return 'Butt cap';
+	}
+}
+
+const SHORT_CLOCK_LABELS: Record<Hour, string> = {
+	12: 'Tip',
+	2: '10 and 2',
+	3: '3 and 9',
+	4: '4 and 8',
+	6: "6 o'clock"
+};
+
+/** What goes at a spot in a few words, such as "Tip: 2 × 19.5 cm". */
+export function spotInBrief(spot: Spot): string {
+	const strips = stripsToCut(spot)
+		.map(({ count, length }) => `${count} × ${length} cm`)
+		.join(' + ');
+	switch (spot.zone) {
+		case 'inside-hoop':
+			return `${SHORT_CLOCK_LABELS[spot.hour]}: ${strips}`;
+		case 'bumper-guard':
+			return `Bumper guard: ${strips}`;
+		case 'handle':
+			return `Handle: ${strips}`;
+		case 'butt-cap':
+			return `Butt cap: ${spot.weight} g`;
 	}
 }
 

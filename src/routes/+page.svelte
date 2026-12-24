@@ -11,6 +11,8 @@
 
 	let ready = $state(false);
 	let searching = $state(false);
+	/** Whether the entries have changed since the report. */
+	let outdated = $state(false);
 	let errors: FieldErrors = $state({});
 	let report:
 		| { outcome: Outcome; racquet: Racquet; target: ChangeableSpecs; allowed: AllowedZones }
@@ -45,6 +47,7 @@
 		const allowed = { buttCap: data.has('buttCap') };
 		report = { outcome: findSuggestions(racquet, target, tape, allowed), racquet, target, allowed };
 		searching = false;
+		outdated = false;
 		await tick();
 		reportHeading?.focus();
 	}
@@ -61,13 +64,13 @@
 <main>
 	<h1>Lead Tape Therapy</h1>
 	<p>
-		Enter your racquet's current specs and your target specs. You'll get up to five ways to reach
+		Enter your racquet's current specs and your target specs. You'll get up to ten ways to reach
 		them with 1/4 inch lead tape: strips to cut, and where to stick them, or a fill for the butt cap. To match two racquets, use
 		the second one's specs as the target specs.
 	</p>
 
-	<!-- Any edit clears the report, so it can never disagree with the entries above it. -->
-	<form novalidate onsubmit={suggest} oninput={() => (report = undefined)}>
+	<!-- The report stays while the player edits, but says that it is for the earlier entries. -->
+	<form novalidate onsubmit={suggest} oninput={() => (outdated = true)}>
 		<fieldset>
 			<legend>Racquet</legend>
 			<p>Measure the hoop from outside edge to outside edge.</p>
@@ -114,7 +117,15 @@
 			<h2 id="report-heading" tabindex="-1" bind:this={reportHeading}>
 				{report.outcome.kind === 'suggestions' ? 'Suggestions' : 'No tape to suggest'}
 			</h2>
-			<OutcomeReport {...report} {tape} />
+			<p role="status" class="outdated">
+				{#if outdated}
+					You've changed your entries. These results are for the earlier ones until you select
+					"Suggest tape" again.
+				{/if}
+			</p>
+			{#key report}
+				<OutcomeReport {...report} {tape} />
+			{/key}
 		</section>
 	{/if}
 </main>
@@ -186,6 +197,10 @@
 	}
 	section {
 		margin-top: 2.5rem;
+	}
+	.outdated {
+		margin: 0;
+		font-weight: 600;
 	}
 	form {
 		display: grid;

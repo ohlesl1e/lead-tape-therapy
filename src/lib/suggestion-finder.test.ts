@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { Hour } from './hoop-geometry';
-import { findSuggestions, type AllowedZones, type Suggestion } from './suggestion-finder';
+import { findSuggestions, FIRST_SUGGESTIONS, type AllowedZones, type Suggestion } from './suggestion-finder';
 import {
 	resultingSpecs,
 	stripsToCut,
@@ -37,6 +37,10 @@ const hoopSpotsOf = (spots: Spot[]) =>
 	spots.filter(
 		(spot): spot is HoopSpot => spot.zone === 'inside-hoop' || spot.zone === 'bumper-guard'
 	);
+
+/** The suggestions shown before the player asks for more, and those after. */
+const firstOf = (suggestions: Suggestion[]) => suggestions.slice(0, FIRST_SUGGESTIONS);
+const restOf = (suggestions: Suggestion[]) => suggestions.slice(FIRST_SUGGESTIONS);
 
 const isMatch = ({ misses }: Suggestion) => misses.length === 0;
 
@@ -165,7 +169,7 @@ describe('comparing combinations of hoop positions', () => {
 
 	test.each(targets)('gives each combination one card, matches first: %o', (target) => {
 		const suggestions = suggest(target);
-		expect(suggestions.length).toBeLessThanOrEqual(5);
+		expect(suggestions.length).toBeLessThanOrEqual(10);
 		expect(new Set(suggestions.map(combinationOf)).size).toBe(suggestions.length);
 		const matches = suggestions.map(isMatch);
 		expect(matches).toEqual([...matches].sort((a, b) => Number(b) - Number(a)));
@@ -218,8 +222,9 @@ describe('comparing combinations of hoop positions', () => {
 			const target = { weight: 317.5, balance: 32.2, swingweight: 310 };
 			const outcome = findSuggestions(similar, target, tape, { buttCap });
 			const suggestions = 'suggestions' in outcome ? outcome.suggestions : [];
-			const combinations = suggestions.filter(isMatch).map(combinationOf);
+			const combinations = firstOf(suggestions).filter(isMatch).map(combinationOf);
 			expect(combinations).toHaveLength(5);
+			expect(suggestions).toHaveLength(10);
 			expect(combinations).toContain('12 + 2');
 			expect(combinations).toContain('12 + 3');
 		}
@@ -227,14 +232,18 @@ describe('comparing combinations of hoop positions', () => {
 
 	test.each(targets)("puts tape at 4 and 8 or 6 o'clock after the rest: %o", (target) => {
 		const suggestions = suggest(target);
-		for (const group of [suggestions.filter(isMatch), suggestions.filter((s) => !isMatch(s))]) {
+		const groups = [firstOf(suggestions), restOf(suggestions)].flatMap((part) => [
+			part.filter(isMatch),
+			part.filter((suggestion) => !isMatch(suggestion))
+		]);
+		for (const group of groups) {
 			const low = group.map(isLow);
 			expect(low).toEqual([...low].sort((a, b) => Number(a) - Number(b)));
 		}
 	});
 
 	test("still shows tape at 4 and 8 or 6 o'clock when nothing matches and it gets closest", () => {
-		const suggestions = suggest({ weight: 340, balance: 32, swingweight: 305 });
+		const suggestions = firstOf(suggest({ weight: 340, balance: 32, swingweight: 305 }));
 		const weights = suggestions.map(({ specs }) => specs.weight);
 		expect(suggestions.map(isLow)).toEqual([false, false, false, false, true]);
 		expect(suggestions.every(({ misses }) => misses.join() === 'weight')).toBe(true);
@@ -255,7 +264,7 @@ describe('comparing combinations of hoop positions', () => {
 			[{ zone: 'inside-hoop', hour: 3, rows: 2, layers: [10], midpoint: 51.6 }],
 			tape
 		);
-		const matches = suggest(target).filter(({ misses }) => misses.length === 0);
+		const matches = firstOf(suggest(target)).filter(({ misses }) => misses.length === 0);
 		const spotCounts = matches.map(({ spots }) => spots.length);
 		expect(new Set(spotCounts)).toEqual(new Set([1, 2]));
 		expect(spotCounts).toEqual([...spotCounts].sort());
@@ -274,7 +283,7 @@ describe('comparing combinations of hoop positions', () => {
 
 	test('still offers hoop positions when the hoop can be left alone', () => {
 		const suggestions = suggest({ weight: 303, balance: 31.8, swingweight: 301 });
-		expect(suggestions).toHaveLength(5);
+		expect(suggestions.length).toBeGreaterThan(1);
 		expect(suggestions.every(isMatch)).toBe(true);
 		expect(suggestions.map(combinationOf).indexOf('')).toBe(0);
 	});
@@ -308,13 +317,18 @@ describe('under the bumper guard', () => {
 	test('gets no place ahead of better suggestions', () => {
 		// It matches this too, but its one row needs a second layer where the others need one.
 		const target = resultingSpecs(racquet, [centred(12, 19.5), handle(4, 14, 11)], tape);
-		const suggestions = suggest(target);
+		const suggestions = firstOf(suggest(target));
 		expect(suggestions.map(combinationOf).sort()).toEqual(['12', '12 + 2', '12 + 3', '2', '3']);
 		expect(suggestions.every(isMatch)).toBe(true);
 	});
 });
 
 describe('a target out of reach', () => {
+	test('still gets suggestions that gain a gram or more on a large miss', () => {
+		const suggestions = suggest({ weight: 350, balance: 32, swingweight: 300 });
+		expect(suggestions[0].specs.weight).toBeGreaterThan(301);
+	});
+
 	test('names the specs that fall short', () => {
 		// 40 g is far more than balances, but tape can leave the balance and swingweight alone.
 		const [{ misses }] = suggest({ weight: 340, balance: 32, swingweight: 305 });

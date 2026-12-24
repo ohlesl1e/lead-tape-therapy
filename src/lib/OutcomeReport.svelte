@@ -3,7 +3,8 @@
 	import SpecsTable from './SpecsTable.svelte';
 	import SuggestionCard from './SuggestionCard.svelte';
 	import { listMisses } from './wording';
-	import type { AllowedZones, Outcome } from './suggestion-finder';
+	import { tick } from 'svelte';
+	import { FIRST_SUGGESTIONS, type AllowedZones, type Outcome } from './suggestion-finder';
 
 	interface Props {
 		outcome: Outcome;
@@ -14,6 +15,18 @@
 	}
 
 	let { outcome, racquet, target, tape, allowed }: Props = $props();
+
+	const suggestions = $derived(outcome.kind === 'suggestions' ? outcome.suggestions : []);
+	let showAll = $state(false);
+	const shown = $derived(showAll ? suggestions : suggestions.slice(0, FIRST_SUGGESTIONS));
+	let list: HTMLOListElement | undefined = $state();
+
+	/** Moves on to the first new card, because the button that had the focus is gone. */
+	async function showMore() {
+		showAll = true;
+		await tick();
+		list?.children[FIRST_SUGGESTIONS]?.querySelector('summary')?.focus();
+	}
 
 	const reach = $derived('reach' in outcome ? outcome.reach : undefined);
 	const needsStrips = $derived(
@@ -69,16 +82,19 @@
 		</p>
 	{/if}
 	<p>
-		Pick one.
+		Open one for instructions.
 		{#if needsStrips}
 			Use 1/4 inch wide lead tape, and fold each strip in half to find its midpoint.
 		{/if}
 	</p>
-	<ol>
-		{#each outcome.suggestions as suggestion, i (i)}
+	<ol bind:this={list}>
+		{#each shown as suggestion, i (i)}
 			<li><SuggestionCard {suggestion} {racquet} {target} {tape} /></li>
 		{/each}
 	</ol>
+	{#if shown.length < suggestions.length}
+		<button type="button" onclick={showMore}>Show {suggestions.length - shown.length} more</button>
+	{/if}
 {:else}
 	{#if outcome.kind === 'already-matches'}
 		<p>Your racquet already matches your target closely enough. No tape is needed.</p>
@@ -99,9 +115,21 @@
 <style>
 	ol {
 		display: grid;
-		gap: 1.5rem;
-		margin: 1.5rem 0 0;
+		gap: 0.75rem;
+		margin: 1rem 0 0;
 		padding: 0;
 		list-style: none;
+	}
+	button {
+		width: 100%;
+		min-height: 3rem;
+		margin-top: 0.75rem;
+		border: 1px solid var(--control);
+		border-radius: 0.375rem;
+		background: var(--surface);
+		color: var(--text);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
 	}
 </style>

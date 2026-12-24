@@ -59,7 +59,10 @@ export type Outcome =
 	| { kind: 'already-matches' }
 	| { kind: 'tape-cannot-help'; misses: SpecName[]; reach: Reach };
 
-const MAX_SUGGESTIONS = 5;
+const MAX_SUGGESTIONS = 10;
+
+/** How many to show first. The rest are for players who ask for more. */
+export const FIRST_SUGGESTIONS = 5;
 
 /** A place on the hoop for a spot: a clock position inside it, or under the bumper guard. */
 type HoopPosition = Hour | 'bumper-guard';
@@ -225,28 +228,30 @@ function searchLimit(
 }
 
 /**
- * The first few cards, with two exceptions. The preferred combinations keep a place if they are at
- * least as close to the target as what they replace. And if nothing matches, so does the closest
- * suggestion with tape low on the hoop, if it is closer than all the others.
+ * The first few cards and then the rest, with two exceptions to their order. The preferred
+ * combinations are among the first if they are at least as close to the target as what they replace.
+ * And if nothing matches, so is the closest suggestion with tape low on the hoop, if it is closer
+ * than all the others.
  */
 function shortlist(cards: Card[]): Card[] {
-	const shown = cards.slice(0, MAX_SUGGESTIONS);
+	const first = cards.slice(0, FIRST_SUGGESTIONS);
 	const compareMisses = (a: Card, b: Card) => compareRanks(missOf(a.rank), missOf(b.rank));
 
-	for (const card of cards.slice(MAX_SUGGESTIONS)) {
+	for (const card of cards.slice(FIRST_SUGGESTIONS)) {
 		if (!isPreferred(card.combination)) continue;
-		const i = shown.findLastIndex(({ combination }) => !isPreferred(combination));
-		if (compareMisses(card, shown[i]) <= 0) shown[i] = card;
+		const i = first.findLastIndex(({ combination }) => !isPreferred(combination));
+		if (compareMisses(card, first[i]) <= 0) first[i] = card;
 	}
 	const closestLow = cards.find(({ combination }) => isLow(combination));
 	if (
 		closestLow &&
-		!shown.includes(closestLow) &&
-		shown.every((card) => !matches(card) && compareMisses(closestLow, card) < 0)
+		!first.includes(closestLow) &&
+		first.every((card) => !matches(card) && compareMisses(closestLow, card) < 0)
 	) {
-		shown[shown.length - 1] = closestLow;
+		first[first.length - 1] = closestLow;
 	}
-	return shown.sort(compareCards);
+	const rest = cards.filter((card) => !first.includes(card));
+	return [...first.sort(compareCards), ...rest].slice(0, MAX_SUGGESTIONS);
 }
 
 interface Found {
@@ -675,11 +680,12 @@ const withoutNoise = (value: number) => Math.round(value * 1e9) / 1e9;
 
 /**
  * Misses are compared in steps of a tenth of a tolerance, such as 0.1 g, or of about a tenth of the
- * miss once that is more. So the simpler of two near misses wins unless the other is noticeably
- * closer. Only a match counts as no miss at all.
+ * miss once that is more, up to a whole tolerance. So the simpler of two near misses wins unless the
+ * other is noticeably closer. Only a match counts as no miss at all.
  */
 function inSteps(miss: number): number {
 	if (miss <= 1) return Math.ceil(withoutNoise(miss * 10)) / 10;
+	if (miss > 10) return Math.ceil(withoutNoise(miss));
 	return 1.1 ** Math.ceil(withoutNoise(Math.log(miss) / Math.log(1.1)));
 }
 
