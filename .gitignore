@@ -221,3 +221,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+
+# Node and SvelteKit
+node_modules/
+/.svelte-kit
+/build
+/test-results/
+/playwright-report/
+vite.config.*.timestamp-*
+# The Python "lib/" rule above must not hide the app's own modules
+!/src/lib/

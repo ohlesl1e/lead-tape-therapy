@@ -1,0 +1,176 @@
+<script lang="ts">
+	import { onMount, tick } from 'svelte';
+	import { PRESET_TAPE_WEIGHT_PER_CM } from '#lib/assumptions.ts';
+	import { readEntries, type FieldErrors } from '#lib/entries.ts';
+	import NumberField from '#lib/NumberField.svelte';
+	import Result from '#lib/Result.svelte';
+	import type { Specs } from '#lib/specs-calculator.ts';
+	import { findSuggestion, type Outcome } from '#lib/suggestion-finder.ts';
+
+	let ready = $state(false);
+	let errors: FieldErrors = $state({});
+	let result: { outcome: Outcome; current: Specs; target: Specs } | undefined = $state.raw();
+	let resultHeading: HTMLHeadingElement | undefined = $state();
+
+	// Until the page's script is running, submitting would only reload the page.
+	onMount(() => {
+		ready = true;
+	});
+
+	async function suggest(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
+		event.preventDefault();
+		const form = event.currentTarget;
+		const data = new FormData(form);
+		const entries = readEntries((name) => String(data.get(name) ?? ''));
+		if ('errors' in entries) {
+			errors = entries.errors;
+			result = undefined;
+			await tick();
+			form.querySelector<HTMLInputElement>('[aria-invalid]')?.focus();
+			return;
+		}
+		const { racquet, target } = entries;
+		errors = {};
+		result = {
+			outcome: findSuggestion(racquet, target, { weightPerCm: PRESET_TAPE_WEIGHT_PER_CM }),
+			current: racquet.specs,
+			target
+		};
+		await tick();
+		resultHeading?.focus();
+	}
+</script>
+
+<svelte:head>
+	<title>Lead Tape Therapy</title>
+	<meta
+		name="description"
+		content="Work out which strips of lead tape take a tennis racquet to the specs you want."
+	/>
+</svelte:head>
+
+<main>
+	<h1>Lead Tape Therapy</h1>
+	<p>
+		Enter your racquet's specs and the specs you want. You'll get strips of 1/4 inch lead tape to
+		cut, and where to stick them. To match two racquets, use the second one's specs as the target.
+	</p>
+
+	<!-- Any edit clears the result, so it can never disagree with the entries above it. -->
+	<form novalidate onsubmit={suggest} oninput={() => (result = undefined)}>
+		<fieldset>
+			<legend>Racquet</legend>
+			<p>Measure the hoop from outside edge to outside edge.</p>
+			<div class="fields">
+				<NumberField name="length" label="Racquet length" unit="cm" {errors} />
+				<NumberField name="hoopLength" label="Hoop length" unit="cm" {errors} />
+				<NumberField name="hoopWidth" label="Hoop width" unit="cm" {errors} />
+			</div>
+		</fieldset>
+		<fieldset>
+			<legend>Current specs</legend>
+			<p>Measure balance from the butt.</p>
+			<div class="fields">
+				<NumberField name="currentWeight" label="Weight" unit="g" {errors} />
+				<NumberField name="currentBalance" label="Balance" unit="cm" {errors} />
+				<NumberField name="currentSwingweight" label="Swingweight" unit="kg·cm²" {errors} />
+			</div>
+		</fieldset>
+		<fieldset>
+			<legend>Target specs</legend>
+			<div class="fields">
+				<NumberField name="targetWeight" label="Weight" unit="g" {errors} />
+				<NumberField name="targetBalance" label="Balance" unit="cm" {errors} />
+				<NumberField name="targetSwingweight" label="Swingweight" unit="kg·cm²" {errors} />
+			</div>
+		</fieldset>
+		<button disabled={!ready}>Suggest tape</button>
+	</form>
+
+	{#if result}
+		<section aria-labelledby="result-heading">
+			<h2 id="result-heading" tabindex="-1" bind:this={resultHeading}>
+				{result.outcome.kind === 'suggestion' ? 'Suggestion' : 'No tape to suggest'}
+			</h2>
+			<Result {...result} />
+		</section>
+	{/if}
+</main>
+
+<style>
+	:global(:root) {
+		color-scheme: light dark;
+		--background: light-dark(#f7f8f6, #151816);
+		--surface: light-dark(#ffffff, #1f2421);
+		--text: light-dark(#1b211d, #e8ece9);
+		--muted: light-dark(#55605a, #a5b0a9);
+		--line: light-dark(#d5dad6, #39413c);
+		--control: light-dark(#77827b, #7f8a83);
+		--accent: light-dark(#1f6b45, #7fcfa3);
+		--on-accent: light-dark(#ffffff, #10271b);
+		--error: light-dark(#ad2718, #ff9c8c);
+	}
+	:global(*) {
+		box-sizing: border-box;
+	}
+	:global(body) {
+		margin: 0;
+		background: var(--background);
+		color: var(--text);
+		font: 1rem/1.5 system-ui, sans-serif;
+	}
+	:global(:focus-visible) {
+		outline: 3px solid var(--accent);
+		outline-offset: 2px;
+	}
+	main {
+		max-width: 42rem;
+		margin: 0 auto;
+		padding: 1.5rem 1rem 3rem;
+	}
+	h1,
+	h2 {
+		margin: 0 0 0.5rem;
+		line-height: 1.2;
+	}
+	section {
+		margin-top: 2.5rem;
+	}
+	form {
+		display: grid;
+		gap: 1.5rem;
+		margin-top: 1.5rem;
+	}
+	fieldset {
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+	legend {
+		padding: 0;
+		font-size: 1.125rem;
+		font-weight: 600;
+	}
+	fieldset p {
+		margin: 0;
+		color: var(--muted);
+	}
+	.fields {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+		gap: 0.75rem 1rem;
+		margin-top: 0.5rem;
+	}
+	button {
+		min-height: 3rem;
+		padding: 0.5rem 1.25rem;
+		border: 0;
+		border-radius: 0.375rem;
+		background: var(--accent);
+		color: var(--on-accent);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+</style>

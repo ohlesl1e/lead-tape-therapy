@@ -1,0 +1,24 @@
+/**
+ * Starting assumptions from the PRD, not yet checked against real tape and frames.
+ * Lengths and heights are in cm, weights in grams, swingweight in kg·cm².
+ */
+
+/** Weight per cm of the preset 1/4 inch wide lead tape. */
+export const PRESET_TAPE_WEIGHT_PER_CM = 0.1;
+
+/** How far the inside outline of the hoop sits in from the outside. */
+export const INSIDE_OFFSET = 1;
+
+/** Cut lengths are rounded to this. */
+export const CUT_LENGTH_STEP = 0.5;
+
+/** Midpoint heights are rounded to this. */
+export const MIDPOINT_STEP = 0.1;
+
+export const MAX_HOOP_STRIP_LENGTH = 20;
+
+/** The handle zone, as heights above the butt. Strips run lengthwise in mirrored pairs. */
+export const HANDLE = { bottom: 2, top: 18, maxStrips: 8 };
+
+/** Resulting specs this close to the target count as a match. */
+export const MATCH_TOLERANCE = { weight: 1, balance: 0.1, swingweight: 1 };
