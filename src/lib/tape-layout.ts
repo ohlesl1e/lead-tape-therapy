@@ -61,7 +61,7 @@ function buildableRows(longest: number): Stacks[] {
 }
 
 /** Every spot at a clock position inside the hoop that can be cut and placed with a ruler. */
-export function buildableHoopSpots(frame: Frame, hour: Hour): InsideHoopSpot[] {
+export function buildableInsideHoopSpots(frame: Frame, hour: Hour): InsideHoopSpot[] {
 	if (hour === 12 || hour === 6) {
 		return buildableRows(MAX_HOOP_STRIP_LENGTH).map((stacks) => ({
 			zone: 'inside-hoop',

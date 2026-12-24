@@ -122,8 +122,8 @@ describe('switching off the butt cap', () => {
 
 describe('comparing hoop positions', () => {
 	test('gives the best for each, matches before near misses', () => {
-		// 10 kg·cm² takes 3 to 4 g near the top of the hoop, inside it or under the bumper guard. From 3
-		// and 9 o'clock down it takes over 4 g, which is too heavy.
+		// The weight allows 4 g at most, and the swingweight needs at least 9 kg·cm². Near the top of
+		// the hoop, inside it or under the bumper guard, 4 g adds that much. At 3 and 9 it doesn't.
 		const suggestions = suggest({ weight: 303, balance: 32.3, swingweight: 310 });
 		expect(suggestions.map(positionOf).slice(0, 3).sort()).toEqual([12, 2, 'bumper guard'].sort());
 		expect(suggestions.map(positionOf).slice(3).sort()).toEqual([3, 4]);
@@ -147,9 +147,8 @@ describe('comparing hoop positions', () => {
 	});
 
 	test('puts fewer layers first among equal matches with the same number of spots', () => {
-		// The tip needs a second layer, but its single strips in each row still make fewer strips in
-		// all than the pairs at 10 and 2. Under the bumper guard there is only one row, so it needs a
-		// third.
+		// The tip needs a second layer. Under the bumper guard there is only one row, so it needs a
+		// third, and comes last even though it takes the fewest strips.
 		const matches = suggest({ weight: 307, balance: 32.2, swingweight: 314 }).filter(
 			({ misses }) => misses.length === 0
 		);
@@ -164,9 +163,9 @@ describe('comparing hoop positions', () => {
 		const suggestions = suggest({ weight: 303, balance: 31.8, swingweight: 301 });
 		expect(suggestions).toHaveLength(5);
 		expect(suggestions.every(({ misses }) => misses.length === 0)).toBe(true);
-		const hours = suggestions.map(positionOf);
-		expect(hours[0]).toBeUndefined();
-		expect(new Set(hours).size).toBe(5);
+		const positions = suggestions.map(positionOf);
+		expect(positions[0]).toBeUndefined();
+		expect(new Set(positions).size).toBe(5);
 	});
 
 	test('leaves out hoop positions where tape only does harm', () => {

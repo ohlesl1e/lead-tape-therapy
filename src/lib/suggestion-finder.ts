@@ -16,7 +16,7 @@ import {
 	buildableBumperGuardSpots,
 	buildableFills,
 	buildableHandleSpots,
-	buildableHoopSpots
+	buildableInsideHoopSpots
 } from './tape-layout';
 
 export type SpecName = keyof ChangeableSpecs;
@@ -60,10 +60,10 @@ export interface AllowedZones {
 }
 
 /**
- * Finds the best way to use each hoop position, inside the hoop and under the bumper guard, by trying every buildable spot there, with and
- * without every buildable handle spot and fill, then ranks them together with the best suggestion
- * that leaves the hoop alone. Trying only what can be cut with a ruler or weighed on a scale means
- * there is no separate rounding step to lose a match.
+ * Finds the best way to use each hoop position, inside the hoop and under the bumper guard, by
+ * trying every buildable spot there, with and without every buildable handle spot and fill. Then
+ * ranks them together with the best suggestion that leaves the hoop alone. Trying only what can be
+ * cut with a ruler or weighed on a scale means there is no separate rounding step to lose a match.
  */
 export function findSuggestions(
 	racquet: Racquet,
@@ -97,7 +97,7 @@ export function findSuggestions(
 	const withoutHoopTape = bestWith([NOTHING]);
 	// Leave out positions where tape on the hoop only takes the racquet further from the target.
 	const withHoopTape = [
-		...HOOP_POSITIONS.map((hour) => buildableHoopSpots(racquet, hour)),
+		...HOOP_POSITIONS.map((hour) => buildableInsideHoopSpots(racquet, hour)),
 		buildableBumperGuardSpots(racquet)
 	]
 		.map((spots) => bestWith(candidatesFrom(spots)))
