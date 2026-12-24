@@ -20,8 +20,7 @@ import type {
 	Frame,
 	HandleSpot,
 	HoopSpot,
-	InsideHoopSpot,
-	Stacks
+	InsideHoopSpot
 } from './specs-calculator';
 
 /** Every multiple of step from low to high, without accumulating rounding errors. */
@@ -52,12 +51,9 @@ function buildableStacks(longest: number): number[][] {
 	return Array.from({ length: STACK.maxLayers }, (_, i) => buildableLayers(i + 1, longest)).flat();
 }
 
-/** Every way to lay tape in the rows inside the hoop. Only stacks once both rows are used. */
-function buildableRows(longest: number): Stacks[] {
-	return [
-		...buildableLayers(1, longest).map((layers) => ({ rows: 1 as const, layers })),
-		...buildableStacks(longest).map((layers) => ({ rows: 2 as const, layers }))
-	];
+/** Every way to lay tape inside the hoop. Both rows always get the same, so the weight is even. */
+function buildableRows(longest: number): { rows: 2; layers: number[] }[] {
+	return buildableStacks(longest).map((layers) => ({ rows: 2, layers }));
 }
 
 /** Every spot at a clock position inside the hoop that can be cut and placed with a ruler. */

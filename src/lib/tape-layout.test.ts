@@ -35,10 +35,10 @@ describe('buildable hoop spots', () => {
 		expect(Math.max(...lengths)).toBe(longest);
 	});
 
-	test.each(everyHour)("at %d o'clock use both rows before stacking up to three layers", (hour) => {
+	test.each(everyHour)("at %d o'clock always use both rows, with up to three layers", (hour) => {
 		const spots = buildableInsideHoopSpots(racquet, hour);
 		const layouts = new Set(spots.map((s) => `${s.rows} × ${s.layers.length}`));
-		expect(layouts).toEqual(new Set(['1 × 1', '2 × 1', '2 × 2', '2 × 3']));
+		expect(layouts).toEqual(new Set(['2 × 1', '2 × 2', '2 × 3']));
 	});
 
 	test.each(everyHour)("at %d o'clock step each layer in by 1 cm at each end", (hour) => {
@@ -100,8 +100,8 @@ describe('buildable spots under the bumper guard', () => {
 describe('on a round hoop with an inside radius of 9 cm', () => {
 	const round = { length: 68, hoop: { length: 20, width: 20 } };
 	const tip = (length: number) =>
-		({ zone: 'inside-hoop', hour: 12, rows: 1, layers: [length] }) as const;
-	const sides = { zone: 'inside-hoop', hour: 3, rows: 1, layers: [10], midpoint: 58 } as const;
+		({ zone: 'inside-hoop', hour: 12, rows: 2, layers: [length] }) as const;
+	const sides = { zone: 'inside-hoop', hour: 3, rows: 2, layers: [10], midpoint: 58 } as const;
 
 	test('the distance between spots follows the curve, in either order', () => {
 		// A quarter turn: 9 × π/2.

@@ -64,12 +64,14 @@ export interface Stacks {
 export interface CentredHoopSpot extends Stacks {
 	zone: 'inside-hoop';
 	hour: 12 | 6;
+	rows: 2;
 }
 
 /** Tape on each side of the inside of the hoop, mirrored. The hour is the right-hand one. */
 export interface PairedHoopSpot extends Stacks {
 	zone: 'inside-hoop';
 	hour: 2 | 3 | 4;
+	rows: 2;
 	/** Height in cm above the butt of every midpoint, rounded so it can be measured. */
 	midpoint: number;
 }

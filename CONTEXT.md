@@ -49,7 +49,7 @@ _Avoid_: Point, location, placement
 A place on the hoop for a spot: the tip, 10 and 2, 3 and 9, 4 and 8, or 6 o'clock. Tape at the tip goes inside the hoop or under the bumper guard.
 
 **Combination**:
-The one to three hoop positions a suggestion uses together. Suggestions are compared by combination, with one card for the best of each. Handle strips and a fill are not part of it, but still count towards the three spots.
+The one to three hoop positions a suggestion uses together. Suggestions are compared by combination, with one card for the best of each. Those with tape at 4 and 8 or 6 o'clock come after the others. Handle strips and a fill are not part of it, but still count towards the three spots.
 _Avoid_: Layout, set
 
 **Midpoint**:
@@ -65,7 +65,7 @@ Lead set in cured silicone inside the butt cap. Unlike a strip, it has a weight 
 _Avoid_: Putty, plug
 
 **Row**:
-A line of tape running along the hoop beside the string holes. The inside of the hoop has two rows, one on each side of the strings. Under the bumper guard there is only one.
+A line of tape running along the hoop beside the string holes. The inside of the hoop has two rows, one on each side of the strings, and both always get the same tape. Under the bumper guard there is only one.
 _Avoid_: Column, track
 
 **Layer**:

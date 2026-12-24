@@ -44,13 +44,7 @@
 	{#if layers.length === 1}
 		<p>
 			Cut {cutting(layers[0])}.
-			{#if spot.rows === 2}
-				Use both rows, one on each side of the strings. Stick one strip in each row
-			{:else if 'midpoint' in spot}
-				Use one row, on the same side of the strings for both. Stick one strip
-			{:else}
-				Use one row, on either side of the strings. Stick the strip
-			{/if}
+			Use both rows, one on each side of the strings. Stick one strip in each row
 			{@render position(spot)}
 		</p>
 	{:else}

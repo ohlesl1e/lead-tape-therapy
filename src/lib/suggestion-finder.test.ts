@@ -40,53 +40,52 @@ const hoopSpotsOf = (spots: Spot[]) =>
 
 const isMatch = ({ misses }: Suggestion) => misses.length === 0;
 
+const centred = (hour: 12 | 6, ...layers: number[]): Spot => ({
+	zone: 'inside-hoop',
+	hour,
+	rows: 2,
+	layers
+});
+const pair = (
+	hour: 2 | 3 | 4,
+	midpoint: number,
+	...layers: number[]
+): Spot => ({ zone: 'inside-hoop', hour, rows: 2, layers, midpoint });
+const handle = (stripCount: number, stripLength: number, midpoint: number): Spot => ({
+	zone: 'handle',
+	stripCount,
+	stripLength,
+	midpoint
+});
+
+const fill = (weight: number): Spot => ({ zone: 'butt-cap', weight });
+
 describe('a target reachable with known spots', () => {
-	const centred = (hour: 12 | 6, rows: 1 | 2, ...layers: number[]): Spot => ({
-		zone: 'inside-hoop',
-		hour,
-		rows,
-		layers
-	});
-	const pair = (
-		hour: 2 | 3 | 4,
-		midpoint: number,
-		rows: 1 | 2,
-		...layers: number[]
-	): Spot => ({ zone: 'inside-hoop', hour, rows, layers, midpoint });
-	const handle = (stripCount: number, stripLength: number, midpoint: number): Spot => ({
-		zone: 'handle',
-		stripCount,
-		stripLength,
-		midpoint
-	});
-
-	const fill = (weight: number): Spot => ({ zone: 'butt-cap', weight });
-
 	test.each<{ name: string; spots: Spot[] }>([
-		{ name: 'tip and handle', spots: [centred(12, 1, 15), handle(4, 12, 9)] },
-		{ name: 'the most tape that fits', spots: [centred(12, 2, 20, 18, 16), handle(8, 16, 10)] },
-		{ name: 'tip only', spots: [centred(12, 1, 18)] },
-		{ name: '10 and 2, and handle', spots: [pair(2, 57.9, 1, 15), handle(4, 12, 9)] },
-		{ name: '3 and 9 only', spots: [pair(3, 51.6, 1, 20)] },
-		{ name: '4 and 8, and handle', spots: [pair(4, 45.2, 1, 18), handle(2, 16, 10)] },
-		{ name: "6 o'clock and handle", spots: [centred(6, 1, 20), handle(2, 8, 12)] },
-		{ name: 'two rows, and handle', spots: [pair(3, 51.6, 2, 16), handle(4, 12, 9)] },
-		{ name: 'stacks only', spots: [pair(4, 45.2, 2, 19, 17, 15)] },
-		{ name: 'a strip from 10 to 2 across the tip', spots: [centred(12, 1, 31), handle(4, 12, 9)] },
+		{ name: 'tip and handle', spots: [centred(12, 15), handle(4, 12, 9)] },
+		{ name: 'the most tape that fits', spots: [centred(12, 20, 18, 16), handle(8, 16, 10)] },
+		{ name: 'tip only', spots: [centred(12, 18)] },
+		{ name: '10 and 2, and handle', spots: [pair(2, 57.9, 15), handle(4, 12, 9)] },
+		{ name: '3 and 9 only', spots: [pair(3, 51.6, 20)] },
+		{ name: '4 and 8, and handle', spots: [pair(4, 45.2, 18), handle(2, 16, 10)] },
+		{ name: "6 o'clock and handle", spots: [centred(6, 20), handle(2, 8, 12)] },
+		{ name: 'two rows, and handle', spots: [pair(3, 51.6, 16), handle(4, 12, 9)] },
+		{ name: 'stacks only', spots: [pair(4, 45.2, 19, 17, 15)] },
+		{ name: 'a strip from 10 to 2 across the tip', spots: [centred(12, 31), handle(4, 12, 9)] },
 		{
 			name: 'tip, 10 and 2, and handle',
-			spots: [centred(12, 2, 12), pair(2, 57.9, 2, 12), handle(8, 12, 9)]
+			spots: [centred(12, 12), pair(2, 57.9, 12), handle(8, 12, 9)]
 		},
-		{ name: 'tip, 3 and 9, and butt cap', spots: [centred(12, 2, 20), pair(3, 51.6, 2, 20), fill(12)] },
+		{ name: 'tip, 3 and 9, and butt cap', spots: [centred(12, 20), pair(3, 51.6, 20), fill(12)] },
 		{
 			name: 'three hoop positions',
-			spots: [centred(12, 2, 14, 12), pair(3, 51.6, 2, 12, 10), centred(6, 2, 14, 12)]
+			spots: [centred(12, 14, 12), pair(3, 51.6, 12, 10), centred(6, 14, 12)]
 		},
 		{ name: 'handle only', spots: [handle(6, 10, 7.5)] },
 		{ name: 'butt cap only', spots: [fill(20)] },
-		{ name: 'tip and butt cap', spots: [centred(12, 1, 15), fill(9.5)] },
+		{ name: 'tip and butt cap', spots: [centred(12, 15), fill(9.5)] },
 		{ name: 'handle and butt cap', spots: [handle(8, 16, 10), fill(20)] },
-		{ name: 'all three', spots: [pair(3, 51.6, 2, 20, 18, 16), handle(8, 16, 10), fill(20)] }
+		{ name: 'all three', spots: [pair(3, 51.6, 20, 18, 16), handle(8, 16, 10), fill(20)] }
 	])('is matched: $name', ({ spots }) => {
 		const target = resultingSpecs(racquet, spots, tape);
 		const [suggestion] = suggest(target);
@@ -99,7 +98,7 @@ describe('a target reachable with known spots', () => {
 
 	test('is matched by stacks when it needs far more tape than single layers hold', () => {
 		// Two rows all the way round the inside and one under the bumper guard come to about 21 g.
-		const target = resultingSpecs(racquet, [pair(3, 51.6, 2, 44, 42, 40)], tape);
+		const target = resultingSpecs(racquet, [pair(3, 51.6, 44, 42, 40)], tape);
 		const [best] = suggest(target);
 		expect(best.misses).toEqual([]);
 		expect(Math.max(...best.spots.map((spot) => stripsToCut(spot).length))).toBe(3);
@@ -180,12 +179,41 @@ describe('comparing combinations of hoop positions', () => {
 		expect(compared).toBeGreaterThan(0);
 	});
 
-	test('keeps a place for several positions when single ones would take them all', () => {
-		// With two spots each, five single positions match this and come before any three spots.
-		const suggestions = suggest({ weight: 312, balance: 31.5, swingweight: 303 }, { buttCap: false });
-		const counts = suggestions.map(({ spots }) => hoopSpotsOf(spots).length);
-		expect(counts).toEqual([1, 1, 1, 1, 2]);
-		expect(suggestions.every(isMatch)).toBe(true);
+	const isLow = (suggestion: Suggestion) =>
+		hoopSpotsOf(suggestion.spots).some(({ hour }) => hour === 4 || hour === 6);
+
+	test.each([true, false])(
+		'keeps places for the tip with 10 and 2, and with 3 and 9, when they match (butt cap: %o)',
+		(buttCap) => {
+			const similar: Racquet = {
+				length: 68.58,
+				hoop: { length: 34.5, width: 27 },
+				specs: { weight: 307.5, balance: 32.1, swingweight: 298 }
+			};
+			const target = { weight: 317.5, balance: 32.2, swingweight: 310 };
+			const outcome = findSuggestions(similar, target, tape, { buttCap });
+			const suggestions = 'suggestions' in outcome ? outcome.suggestions : [];
+			const combinations = suggestions.filter(isMatch).map(combinationOf);
+			expect(combinations).toHaveLength(5);
+			expect(combinations).toContain('12 + 2');
+			expect(combinations).toContain('12 + 3');
+		}
+	);
+
+	test.each(targets)("puts tape at 4 and 8 or 6 o'clock after the rest: %o", (target) => {
+		const suggestions = suggest(target);
+		for (const group of [suggestions.filter(isMatch), suggestions.filter((s) => !isMatch(s))]) {
+			const low = group.map(isLow);
+			expect(low).toEqual([...low].sort((a, b) => Number(a) - Number(b)));
+		}
+	});
+
+	test("still shows tape at 4 and 8 or 6 o'clock when nothing matches and it gets closest", () => {
+		const suggestions = suggest({ weight: 340, balance: 32, swingweight: 305 });
+		const weights = suggestions.map(({ specs }) => specs.weight);
+		expect(suggestions.map(isLow)).toEqual([false, false, false, false, true]);
+		expect(suggestions.every(({ misses }) => misses.join() === 'weight')).toBe(true);
+		expect(Math.max(...weights)).toBe(weights[4]);
 	});
 
 	test('does not add a token strip to make a combination', () => {
@@ -199,7 +227,7 @@ describe('comparing combinations of hoop positions', () => {
 		// 4 g at 3 and 9 is enough by itself; other positions need a second spot too.
 		const target = resultingSpecs(
 			racquet,
-			[{ zone: 'inside-hoop', hour: 3, rows: 1, layers: [20], midpoint: 51.6 }],
+			[{ zone: 'inside-hoop', hour: 3, rows: 2, layers: [10], midpoint: 51.6 }],
 			tape
 		);
 		const matches = suggest(target).filter(({ misses }) => misses.length === 0);
@@ -261,9 +289,11 @@ describe('under the bumper guard', () => {
 	});
 
 	test('gets no place ahead of better suggestions', () => {
-		const suggestions = suggest({ weight: 306, balance: 31.9, swingweight: 303 });
-		expect(suggestions.map(combinationOf).slice(0, 4)).toEqual(['6', '4', '3', '2']);
-		expect(suggestions.some(usesBumperGuard)).toBe(false);
+		// It matches this too, but its one row needs a second layer where the others need one.
+		const target = resultingSpecs(racquet, [centred(12, 19.5), handle(4, 14, 11)], tape);
+		const suggestions = suggest(target);
+		expect(suggestions.map(combinationOf).sort()).toEqual(['12', '12 + 2', '12 + 3', '2', '3']);
+		expect(suggestions.every(isMatch)).toBe(true);
 	});
 });
 

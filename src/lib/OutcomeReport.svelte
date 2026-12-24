@@ -59,13 +59,13 @@
 {:else if outcome.kind === 'suggestions'}
 	{#if reach}
 		<p>
-			None of these match your target. They are the closest for different combinations of hoop positions, best first.
+			None of these match your target. They are the closest for different combinations of hoop positions. Those with tape at 4 and 8 or 6 o'clock come last.
 		</p>
 		{@render reason()}
 	{:else}
 		<p>
 			These are the best for different combinations of hoop positions. Matches come first,
-			starting with the simplest.
+			then those without tape at 4 and 8 or 6 o'clock, then the simplest.
 		</p>
 	{/if}
 	<p>

@@ -71,7 +71,22 @@ const COMBINATIONS: HoopPosition[][] = HOOP_POSITIONS.reduce<HoopPosition[][]>(
 )
 	.filter(({ length }) => length >= 1 && length <= MAX_SPOTS)
 	.filter((set) => !(set.includes('bumper-guard') && set.includes(12)))
-	.sort((a, b) => a.length - b.length);
+	.sort((a, b) => Number(isLow(a)) - Number(isLow(b)) || a.length - b.length);
+
+/** Whether a combination has tape at 4 and 8 or at 6 o'clock, where it is a last resort. */
+function isLow(combination: HoopPosition[]): boolean {
+	return combination.includes(4) || combination.includes(6);
+}
+
+/** Tried and tested by players, so these are shown even if five others that match are simpler. */
+const PREFERRED: HoopPosition[][] = [
+	[12, 2],
+	[12, 3]
+];
+
+function isPreferred(combination: HoopPosition[]): boolean {
+	return PREFERRED.some((preferred) => preferred.join() === combination.join());
+}
 
 /** The zones the player can switch off. */
 export interface AllowedZones {
@@ -141,25 +156,21 @@ export function findSuggestions(
 	};
 
 	const withoutHoopTape = bestOf(racquet.specs, target, [handleOrNot, fillOrNot])!;
-	const ranked: Found[] = withoutHoopTape.spots.length > 0 ? [withoutHoopTape] : [];
-	let bestCombined: Found | undefined;
+	const cards: Card[] = [];
+	if (withoutHoopTape.spots.length > 0) cards.push({ ...withoutHoopTape, combination: [] });
 	for (const combination of COMBINATIONS) {
 		const parts = partsOf(combination);
 		if (!parts) continue;
-		// Only look for what could still be shown: among the first few, or as the best combination.
-		const last = ranked[MAX_SUGGESTIONS - 1]?.rank;
-		const toBeat = combination.length > 1 ? worseOf(last, bestCombined?.rank) : last;
-		const found = bestOf(racquet.specs, target, parts, gapsIn(combination), toBeat);
+		const limit = searchLimit(combination, cards);
+		if (limit === 'cannot-be-shown') continue;
+		const found = bestOf(racquet.specs, target, parts, gapsIn(combination), limit.toBeat);
 		// Leave out combinations where tape on the hoop only takes the racquet further from the target.
 		if (!found || compareRanks(missOf(found.rank), missOf(withoutHoopTape.rank)) > 0) continue;
-		if (combination.length > 1 && (!bestCombined || isBetter(found.rank, bestCombined.rank))) {
-			bestCombined = found;
-		}
-		ranked.push(found);
-		ranked.sort((a, b) => compareRanks(a.rank, b.rank));
+		cards.push({ ...found, combination });
+		cards.sort(compareCards);
 	}
 
-	const suggestions = shortlist(ranked, bestCombined).map(({ spots }) => {
+	const suggestions = shortlist(cards).map(({ spots }) => {
 		const specs = resultingSpecs(racquet, spots, tape);
 		return { spots, specs, misses: missedSpecs(specs, target) };
 	});
@@ -172,16 +183,67 @@ export function findSuggestions(
 		: { kind: 'suggestions', suggestions, reach: reachOf(racquet, target) };
 }
 
+/** The best way to use a combination of hoop positions. Empty if it leaves the hoop alone. */
+interface Card extends Found {
+	combination: HoopPosition[];
+}
+
+const matches = ({ rank }: Found) => missOf(rank).every((miss) => miss === 0);
+
+/** Matches first, then tape higher on the hoop before tape low on it, then by rank. */
+function compareCards(a: Card, b: Card): number {
+	return (
+		Number(matches(b)) - Number(matches(a)) ||
+		Number(isLow(a.combination)) - Number(isLow(b.combination)) ||
+		compareRanks(a.rank, b.rank)
+	);
+}
+
+/** Beaten by every match, and by nothing else. */
+const ANY_MATCH = [0, 0, Infinity];
+
 /**
- * The first few. Using one hoop position takes fewer spots, which would often crowd out every
- * combination of several, so the best of those takes the last place if it is at least as close to
- * the target as what it replaces.
+ * What the best way to use a combination has to beat to be shown, given the sorted cards so far.
+ * Only affects how long a search takes, not what it finds.
  */
-function shortlist(ranked: Found[], bestCombined: Found | undefined): Found[] {
-	const first = ranked.slice(0, MAX_SUGGESTIONS);
-	if (!bestCombined || first.includes(bestCombined)) return first;
-	const isAsClose = compareRanks(missOf(bestCombined.rank), missOf(first.at(-1)!.rank)) <= 0;
-	return isAsClose ? [...first.slice(0, -1), bestCombined] : first;
+function searchLimit(
+	combination: HoopPosition[],
+	cards: Card[]
+): 'cannot-be-shown' | { toBeat?: number[] } {
+	const last = cards[MAX_SUGGESTIONS - 1];
+	if (!last || isPreferred(combination)) return {};
+	const low = isLow(combination);
+	if (low === isLow(last.combination)) return { toBeat: last.rank };
+	if (!low) return { toBeat: matches(last) ? ANY_MATCH : undefined };
+	if (matches(last)) return 'cannot-be-shown';
+	// It could also be the closest of the low ones.
+	const closestLow = cards.find((card) => isLow(card.combination));
+	return { toBeat: closestLow && worseOf(ANY_MATCH, closestLow.rank) };
+}
+
+/**
+ * The first few cards, with two exceptions. The preferred combinations keep a place if they are at
+ * least as close to the target as what they replace. And if nothing matches, so does the closest
+ * suggestion with tape low on the hoop, if it is closer than all the others.
+ */
+function shortlist(cards: Card[]): Card[] {
+	const shown = cards.slice(0, MAX_SUGGESTIONS);
+	const compareMisses = (a: Card, b: Card) => compareRanks(missOf(a.rank), missOf(b.rank));
+
+	for (const card of cards.slice(MAX_SUGGESTIONS)) {
+		if (!isPreferred(card.combination)) continue;
+		const i = shown.findLastIndex(({ combination }) => !isPreferred(combination));
+		if (compareMisses(card, shown[i]) <= 0) shown[i] = card;
+	}
+	const closestLow = cards.find(({ combination }) => isLow(combination));
+	if (
+		closestLow &&
+		!shown.includes(closestLow) &&
+		shown.every((card) => !matches(card) && compareMisses(closestLow, card) < 0)
+	) {
+		shown[shown.length - 1] = closestLow;
+	}
+	return shown.sort(compareCards);
 }
 
 interface Found {
