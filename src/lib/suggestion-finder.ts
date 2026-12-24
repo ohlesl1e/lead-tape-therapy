@@ -3,6 +3,7 @@ import type { Hour } from './hoop-geometry';
 import {
 	addedBySpot,
 	addToSpecs,
+	resultingSpecs,
 	stripsToCut,
 	swingweightLimits,
 	type Addition,
@@ -11,7 +12,7 @@ import {
 	type Spot,
 	type Tape
 } from './specs-calculator';
-import { buildableHandleSpots, buildableHoopSpots } from './tape-layout';
+import { buildableFills, buildableHandleSpots, buildableHoopSpots } from './tape-layout';
 
 export type SpecName = keyof ChangeableSpecs;
 
@@ -48,38 +49,50 @@ export type Outcome =
 const HOOP_POSITIONS: Hour[] = [12, 2, 3, 4, 6];
 const MAX_SUGGESTIONS = 5;
 
+/** The zones the player can switch off. */
+export interface AllowedZones {
+	buttCap: boolean;
+}
+
 /**
- * Finds the best set of strips for each hoop position by trying every buildable spot there, alone
- * and with every buildable handle spot, then ranks them together with the best handle strips alone.
- * Trying only what can be cut with a ruler means there is no separate rounding step to lose a match.
+ * Finds the best way to use each hoop position by trying every buildable spot there, with and
+ * without every buildable handle spot and fill, then ranks them together with the best suggestion
+ * that leaves the hoop alone. Trying only what can be cut with a ruler or weighed on a scale means
+ * there is no separate rounding step to lose a match.
  */
-export function findSuggestions(racquet: Racquet, target: ChangeableSpecs, tape: Tape): Outcome {
+export function findSuggestions(
+	racquet: Racquet,
+	target: ChangeableSpecs,
+	tape: Tape,
+	allowed: AllowedZones = { buttCap: true }
+): Outcome {
 	if (target.weight < racquet.specs.weight) return { kind: 'target-lighter' };
 	const currentMisses = missedSpecs(racquet.specs, target);
 	if (currentMisses.length === 0) return { kind: 'already-matches' };
 
-	const nothing: Candidate = {
-		spots: [],
-		addition: { weight: 0, moment: 0, swingweight: 0 },
-		layerCount: 0,
-		stripCount: 0
-	};
 	const candidatesFrom = (spots: Spot[]): Candidate[] =>
 		spots.map((spot) => {
 			const layers = stripsToCut(spot);
 			return {
 				spots: [spot],
 				addition: addedBySpot(racquet, spot, tape),
+				spotCount: 1,
 				layerCount: layers.length,
 				stripCount: layers.reduce((total, { count }) => total + count, 0)
 			};
 		});
-	const handles = inBatches([nothing, ...candidatesFrom(buildableHandleSpots())]);
+	const handles = grouped([NOTHING, ...candidatesFrom(buildableHandleSpots())]);
+	const fills = [NOTHING, ...(allowed.buttCap ? candidatesFrom(buildableFills()) : [])];
+	const bestWith = (hoops: Candidate[]): Found => {
+		const starts = hoops.flatMap((hoop) => fills.map((fill) => together(hoop, fill)));
+		const { spots, rank } = bestOf(racquet.specs, target, starts, handles);
+		return { spots, rank, specs: resultingSpecs(racquet, spots, tape) };
+	};
 
-	const withoutHoopTape = bestOf(racquet, target, [nothing], handles);
+	const withoutHoopTape = bestWith([NOTHING]);
 	// Leave out positions where tape on the hoop only takes the racquet further from the target.
 	const withHoopTape = HOOP_POSITIONS.map((hour) =>
-		bestOf(racquet, target, candidatesFrom(buildableHoopSpots(racquet, hour)), handles)
+		bestWith(candidatesFrom(buildableHoopSpots(racquet, hour)))
 	).filter(({ rank }) => compareRanks(missOf(rank), missOf(withoutHoopTape.rank)) <= 0);
 
 	const suggestions = [...withHoopTape, withoutHoopTape]
@@ -102,67 +115,139 @@ interface Found {
 	rank: number[];
 }
 
-/** Neighbouring candidates, with the range of what they add so that they can be ruled out together. */
-interface Batch {
-	candidates: Candidate[];
+/** How much work something is to build. */
+interface Effort {
+	spotCount: number;
+	/** How many layers the tallest stack has. A fill has none. */
+	layerCount: number;
+	stripCount: number;
+}
+
+/** Some spots to try, and what they add together. */
+interface Candidate extends Effort {
+	spots: Spot[];
+	addition: Addition;
+}
+
+const NOTHING: Candidate = {
+	spots: [],
+	addition: { weight: 0, moment: 0, swingweight: 0 },
+	spotCount: 0,
+	layerCount: 0,
+	stripCount: 0
+};
+
+function combinedEffort(a: Effort, b: Effort): Effort {
+	return {
+		spotCount: a.spotCount + b.spotCount,
+		layerCount: Math.max(a.layerCount, b.layerCount),
+		stripCount: a.stripCount + b.stripCount
+	};
+}
+
+function together(a: Candidate, b: Candidate): Candidate {
+	return {
+		...combinedEffort(a, b),
+		spots: [...a.spots, ...b.spots],
+		addition: {
+			weight: a.addition.weight + b.addition.weight,
+			moment: a.addition.moment + b.addition.moment,
+			swingweight: a.addition.swingweight + b.addition.swingweight
+		}
+	};
+}
+
+/** Candidates with the range of what they add, and the least effort, so all can be ruled out at once. */
+interface Group extends Effort {
 	least: Addition;
 	most: Addition;
+	/** Either smaller groups or, in the smallest, the candidates themselves. */
+	members: Group[] | Candidate[];
+	isSmallest: boolean;
 }
 
 /** Only affects how long a search takes, not what it finds. */
-const BATCH_SIZE = 50;
+const SMALLEST_GROUP = 8;
 
-function inBatches(candidates: Candidate[]): Batch[] {
-	const batches: Batch[] = [];
-	for (let i = 0; i < candidates.length; i += BATCH_SIZE) {
-		const batch = candidates.slice(i, i + BATCH_SIZE);
-		const extremes = (pick: (...values: number[]) => number): Addition => ({
-			weight: pick(...batch.map(({ addition }) => addition.weight)),
-			moment: pick(...batch.map(({ addition }) => addition.moment)),
-			swingweight: pick(...batch.map(({ addition }) => addition.swingweight))
-		});
-		batches.push({ candidates: batch, least: extremes(Math.min), most: extremes(Math.max) });
-	}
-	return batches;
+/** Splits candidates into halves of halves. Works best with similar candidates next to each other. */
+function grouped(candidates: Candidate[]): Group {
+	const extremes = (pick: (...values: number[]) => number): Addition => ({
+		weight: pick(...candidates.map(({ addition }) => addition.weight)),
+		moment: pick(...candidates.map(({ addition }) => addition.moment)),
+		swingweight: pick(...candidates.map(({ addition }) => addition.swingweight))
+	});
+	const isSmallest = candidates.length <= SMALLEST_GROUP;
+	const half = Math.ceil(candidates.length / 2);
+	return {
+		least: extremes(Math.min),
+		most: extremes(Math.max),
+		spotCount: Math.min(...candidates.map(({ spotCount }) => spotCount)),
+		layerCount: Math.min(...candidates.map(({ layerCount }) => layerCount)),
+		stripCount: Math.min(...candidates.map(({ stripCount }) => stripCount)),
+		members: isSmallest
+			? candidates
+			: [grouped(candidates.slice(0, half)), grouped(candidates.slice(half))],
+		isSmallest
+	};
 }
 
-/** The least that any of a batch could miss swingweight and balance by, together with a hoop spot. */
-function leastMiss(
-	racquet: Racquet,
+/** A rank that nothing in the group can beat when it is added to the start. */
+function bestPossibleRank(
+	current: ChangeableSpecs,
 	target: ChangeableSpecs,
-	{ addition }: Candidate,
-	{ least, most }: Batch
-): number {
-	const low = addToSpecs(racquet.specs, [addition, { ...least, weight: most.weight }]);
-	const high = addToSpecs(racquet.specs, [addition, { ...most, weight: least.weight }]);
-	const nearest = (name: SpecName) => Math.min(high[name], Math.max(low[name], target[name]));
-	return balanceAndSwingweightMiss(
-		{ ...target, balance: nearest('balance'), swingweight: nearest('swingweight') },
-		target
+	start: Candidate,
+	group: Group
+): number[] {
+	const { least, most } = group;
+	const low = addToSpecs(current, [start.addition, { ...least, weight: most.weight }]);
+	const high = addToSpecs(current, [start.addition, { ...most, weight: least.weight }]);
+	const nearest = (name: SpecName, from: number, to: number) =>
+		Math.min(to, Math.max(from, target[name]));
+	return rankOf(
+		{
+			weight: nearest('weight', high.weight, low.weight),
+			balance: nearest('balance', low.balance, high.balance),
+			swingweight: nearest('swingweight', low.swingweight, high.swingweight)
+		},
+		target,
+		combinedEffort(start, group)
 	);
 }
 
-/** The best way to combine a hoop candidate with a handle candidate. */
+/** The best way to combine one of the starts with one of the group. */
 function bestOf(
-	racquet: Racquet,
+	current: ChangeableSpecs,
 	target: ChangeableSpecs,
-	hoops: Candidate[],
-	handles: Batch[]
-): Found {
-	let best: Found | undefined;
-	for (const hoop of hoops) {
-		for (const batch of handles) {
-			if (best && leastMiss(racquet, target, hoop, batch) > best.rank[0]) continue;
-			for (const handle of batch.candidates) {
-				const specs = addToSpecs(racquet.specs, [hoop.addition, handle.addition]);
-				// This alone rules out most combinations, and skipping the rest of their ranking saves time.
-				if (best && balanceAndSwingweightMiss(specs, target) > best.rank[0]) continue;
-				const rank = rankOf(specs, target, hoop, handle);
-				if (!best || isBetter(rank, best.rank)) {
-					best = { spots: [...hoop.spots, ...handle.spots], specs, rank };
-				}
+	starts: Candidate[],
+	group: Group
+): { spots: Spot[]; rank: number[] } {
+	let best: { spots: Spot[]; rank: number[] } | undefined;
+	const search = (start: Candidate, { members, isSmallest }: Group) => {
+		if (!isSmallest) {
+			for (const { part, limit } of mostPromisingFirst(start, members as Group[])) {
+				if (!best || isBetter(limit, best.rank)) search(start, part);
+			}
+			return;
+		}
+		for (const member of members as Candidate[]) {
+			const specs = addToSpecs(current, [start.addition, member.addition]);
+			const rank = rankOf(specs, target, combinedEffort(start, member));
+			if (!best || isBetter(rank, best.rank)) {
+				best = { spots: [...start.spots, ...member.spots], rank };
 			}
 		}
+	};
+	const mostPromisingFirst = (start: Candidate, parts: Group[]) =>
+		parts
+			.map((part) => ({ part, limit: bestPossibleRank(current, target, start, part) }))
+			.sort((a, b) => compareRanks(a.limit, b.limit));
+
+	const promising = starts
+		.map((start) => ({ start, limit: bestPossibleRank(current, target, start, group) }))
+		.sort((a, b) => compareRanks(a.limit, b.limit));
+	for (const { start, limit } of promising) {
+		if (best && !isBetter(limit, best.rank)) break;
+		search(start, group);
 	}
 	return best!;
 }
@@ -207,14 +292,6 @@ function reachOf(racquet: Racquet, target: ChangeableSpecs): Reach {
 		: { kind: 'too-much-swingweight', most: limits.most };
 }
 
-interface Candidate {
-	spots: Spot[];
-	addition: Addition;
-	/** How many layers the tallest stack has. */
-	layerCount: number;
-	stripCount: number;
-}
-
 /** Distance from the target, in tolerances: over 1 is a miss. */
 function distance(specs: ChangeableSpecs, target: ChangeableSpecs, name: SpecName): number {
 	// The small allowance keeps floating-point noise from turning an exact 1 into a miss.
@@ -244,8 +321,7 @@ function balanceAndSwingweightMiss(specs: ChangeableSpecs, target: ChangeableSpe
 function rankOf(
 	specs: ChangeableSpecs,
 	target: ChangeableSpecs,
-	hoop: Candidate,
-	handle: Candidate
+	{ spotCount, layerCount, stripCount }: Effort
 ): number[] {
 	const weight = distance(specs, target, 'weight');
 	const balance = distance(specs, target, 'balance');
@@ -253,9 +329,9 @@ function rankOf(
 	return [
 		balanceAndSwingweightMiss(specs, target),
 		beyond(weight),
-		hoop.spots.length + handle.spots.length,
-		Math.max(hoop.layerCount, handle.layerCount),
-		hoop.stripCount + handle.stripCount,
+		spotCount,
+		layerCount,
+		stripCount,
 		Math.hypot(balance, swingweight, weight)
 	];
 }

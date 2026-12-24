@@ -3,26 +3,33 @@
 	import SpecsTable from './SpecsTable.svelte';
 	import SuggestionCard from './SuggestionCard.svelte';
 	import { listMisses } from './wording';
-	import type { Outcome } from './suggestion-finder';
+	import type { AllowedZones, Outcome } from './suggestion-finder';
 
 	interface Props {
 		outcome: Outcome;
 		racquet: Racquet;
 		target: ChangeableSpecs;
 		tape: Tape;
+		allowed: AllowedZones;
 	}
 
-	let { outcome, racquet, target, tape }: Props = $props();
+	let { outcome, racquet, target, tape, allowed }: Props = $props();
 
 	const reach = $derived('reach' in outcome ? outcome.reach : undefined);
+	const needsStrips = $derived(
+		outcome.kind === 'suggestions' &&
+			outcome.suggestions.some(({ spots }) => spots.some(({ zone }) => zone !== 'butt-cap'))
+	);
 </script>
 
 {#snippet reason()}
 	{#if reach}
 		<p>
 			{#if reach.kind === 'beyond-this-layout'}
-				<strong>This version can't build it.</strong> Stacks at one hoop position and strips
-				on the handle don't hold enough tape for this target, or can't put it in the right places.
+				<strong>This version can't build it.</strong> Stacks at one hoop position{allowed.buttCap
+					? ', strips on the handle and a fill in the butt cap'
+					: ' and strips on the handle'} don't add enough weight for this target, or can't put it in the
+				right places.
 			{:else}
 				<strong>No tape can reach this target.</strong>
 				{#if reach.kind === 'too-little-swingweight'}
@@ -59,7 +66,10 @@
 		</p>
 	{/if}
 	<p>
-		Pick one. Use 1/4 inch wide lead tape, and fold each strip in half to find its midpoint.
+		Pick one.
+		{#if needsStrips}
+			Use 1/4 inch wide lead tape, and fold each strip in half to find its midpoint.
+		{/if}
 	</p>
 	<ol>
 		{#each outcome.suggestions as suggestion, i (i)}
@@ -71,8 +81,7 @@
 		<p>Your racquet already matches your target closely enough. No tape is needed.</p>
 	{:else}
 		<p>
-			Strips on the hoop and handle can't bring this racquet any closer to your target. Without
-			tape, it misses on {listMisses(outcome.misses)}.
+			Adding weight can't bring this racquet any closer to your target. As it is now, it misses on {listMisses(outcome.misses)}.
 		</p>
 		{@render reason()}
 	{/if}

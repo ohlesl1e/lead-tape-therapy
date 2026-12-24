@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { buildableHandleSpots, buildableHoopSpots } from './tape-layout';
+import { buildableFills, buildableHandleSpots, buildableHoopSpots } from './tape-layout';
 
 const isMultipleOfHalf = (length: number) => Number.isInteger(length * 2);
 
@@ -66,4 +66,11 @@ describe('buildable handle spots', () => {
 		expect(highest).toBe(18);
 		expect(spots).toContainEqual({ zone: 'handle', stripCount: 8, stripLength: 16, midpoint: 10 });
 	});
+});
+
+test('buildable fills go up to 20 g, in half grams', () => {
+	const weights = buildableFills().map((s) => s.weight);
+	expect(weights).toHaveLength(40);
+	expect(weights.slice(0, 2)).toEqual([0.5, 1]);
+	expect(Math.max(...weights)).toBe(20);
 });

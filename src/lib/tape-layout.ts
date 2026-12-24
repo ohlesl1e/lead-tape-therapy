@@ -1,12 +1,13 @@
 import {
 	CUT_LENGTH_STEP,
+	FILL,
 	HANDLE,
 	MAX_HOOP_STRIP_LENGTH,
 	MIDPOINT_STEP,
 	STACK
 } from './assumptions';
 import { clockHeight, insideOutline, longestPairStrip, type Hour } from './hoop-geometry';
-import type { Frame, HandleSpot, HoopSpot, Stacks } from './specs-calculator';
+import type { ButtCapSpot, Frame, HandleSpot, HoopSpot, Stacks } from './specs-calculator';
 
 /** Every multiple of step from low to high, without accumulating rounding errors. */
 function multiples(step: number, low: number, high: number): number[] {
@@ -74,4 +75,12 @@ export function buildableHandleSpots(): HandleSpot[] {
 		}
 	}
 	return spots;
+}
+
+/** Every fill that can be weighed out on a kitchen scale and is light enough for the butt cap. */
+export function buildableFills(): ButtCapSpot[] {
+	return multiples(FILL.weightStep, FILL.weightStep, FILL.maxWeight).map((weight) => ({
+		zone: 'butt-cap',
+		weight
+	}));
 }

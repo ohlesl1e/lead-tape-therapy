@@ -92,6 +92,11 @@
 						Cut {cutting(stripsToCut(spot)[0])}. Stick them lengthwise, {spot.stripCount / 2} on each
 						side, with every midpoint {spot.midpoint.toFixed(1)} cm above the butt.
 					</p>
+				{:else if spot.zone === 'butt-cap'}
+					<p>
+						Set lead in silicone inside the butt cap. The finished fill should weigh {spot.weight} g,
+						lead and silicone together.
+					</p>
 				{:else}
 					{@render hoopTape(spot, stripsToCut(spot))}
 				{/if}

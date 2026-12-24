@@ -19,12 +19,20 @@ test('a player enters specs and compares suggestions', async ({ page }) => {
 	await target.getByLabel('Weight (g)').fill('312');
 	await target.getByLabel('Balance').fill('31.5');
 	await target.getByLabel('Swingweight').fill('303');
+
+	// Without the butt cap, until it is switched on below.
+	const buttCap = page.getByRole('checkbox', { name: 'Use the butt cap' });
+	await expect(buttCap).toBeChecked();
+	await buttCap.focus();
+	await page.keyboard.press('Space');
+	await expect(buttCap).not.toBeChecked();
 	await target.getByLabel('Swingweight').press('Enter');
 
 	const report = page.getByRole('region', { name: 'Suggestions' });
 	await expect(report.getByRole('heading', { name: 'Suggestions' })).toBeFocused();
 	const cards = report.getByRole('article');
 	await expect(cards).toHaveCount(5);
+	await expect(report).not.toContainText('Butt cap');
 
 	const pair = report.getByRole('article', { name: "3 and 9 o'clock" });
 	await expect(pair).toContainText('This matches your target');
@@ -80,4 +88,28 @@ test('a player enters specs and compares suggestions', async ({ page }) => {
 
 	await expect(cards.last()).toContainText('Near miss. This misses on');
 	expect(await sidewaysOverflow(page)).toBe(0);
+
+	// Switching the butt cap back on clears the report, so it never disagrees with the form.
+	await buttCap.press('Space');
+	await expect(report).toBeHidden();
+	await target.getByLabel('Weight (g)').fill('330');
+	await target.getByLabel('Balance').fill('30');
+	await target.getByLabel('Swingweight').fill('306');
+	await target.getByLabel('Swingweight').press('Enter');
+
+	const fill = pair.getByRole('listitem').filter({ hasText: 'Butt cap' });
+	await expect(fill).toContainText(/finished fill should weigh \d+(\.5)? g,\s+lead and silicone together/);
+	await expect(fill).not.toContainText(/\bcm\b|midpoint|cut/i);
+	await pair.locator('summary').press('Enter');
+	await expect(spotWeights.getByRole('row')).toHaveCount(4);
+	await expect(spotWeights.getByRole('row', { name: /Butt cap/ })).toContainText('3.0');
+	expect(await sidewaysOverflow(page)).toBe(0);
+
+	await target.getByLabel('Weight (g)').fill('315');
+	await target.getByLabel('Balance').fill('30.6');
+	await target.getByLabel('Swingweight').fill('301');
+	await target.getByLabel('Swingweight').press('Enter');
+	await expect(report.getByRole('article', { name: 'Butt cap only' })).toContainText(
+		'This matches your target'
+	);
 });

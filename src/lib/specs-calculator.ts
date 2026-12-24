@@ -15,6 +15,7 @@
  * Reference: Howard Brody, Rod Cross and Crawford Lindsey, "The Physics and Technology of Tennis".
  * The formulas were written from general mechanics and have not yet been checked against the book.
  */
+import { FILL } from './assumptions';
 import {
 	clockHeight,
 	hoopStrip,
@@ -82,7 +83,17 @@ export interface HandleSpot {
 	midpoint: number;
 }
 
-export type Spot = HoopSpot | HandleSpot;
+/** A fill in the butt cap. */
+export interface ButtCapSpot {
+	zone: 'butt-cap';
+	/** Of the finished fill, lead and silicone together. */
+	weight: number;
+}
+
+/** A spot made of strips of tape. */
+export type TapeSpot = HoopSpot | HandleSpot;
+
+export type Spot = TapeSpot | ButtCapSpot;
 
 /** What a spot adds: grams, g·cm of weight × balance, and kg·cm² of swingweight. */
 export interface Addition {
@@ -97,14 +108,18 @@ export interface CutStrips {
 	length: number;
 }
 
-/** Every strip to cut for a spot, grouped by layer, starting with the one against the frame. */
+/**
+ * Every strip to cut for a spot, grouped by layer, starting with the one against the frame. None for
+ * a fill.
+ */
 export function stripsToCut(spot: Spot): CutStrips[] {
+	if (spot.zone === 'butt-cap') return [];
 	if (spot.zone === 'handle') return [{ count: spot.stripCount, length: spot.stripLength }];
 	const sides = 'midpoint' in spot ? 2 : 1;
 	return spot.layers.map((length) => ({ count: sides * spot.rows, length }));
 }
 
-function stripShape(frame: Frame, spot: Spot, length: number): StripShape {
+function stripShape(frame: Frame, spot: TapeSpot, length: number): StripShape {
 	if (spot.zone === 'handle') return straightStrip(spot.midpoint, length);
 	const outline = insideOutline(frame.length, frame.hoop);
 	const midpoint = 'midpoint' in spot ? spot.midpoint : clockHeight(outline, spot.hour);
@@ -113,6 +128,13 @@ function stripShape(frame: Frame, spot: Spot, length: number): StripShape {
 
 /** Works layer by layer, because a shorter layer follows less of the curve. */
 export function addedBySpot(frame: Frame, spot: Spot, tape: Tape): Addition {
+	if (spot.zone === 'butt-cap') {
+		return {
+			weight: spot.weight,
+			moment: spot.weight * FILL.height,
+			swingweight: (spot.weight / 1000) * (FILL.height - SWINGWEIGHT_AXIS) ** 2
+		};
+	}
 	const added: Addition = { weight: 0, moment: 0, swingweight: 0 };
 	for (const { count, length } of stripsToCut(spot)) {
 		const { centreOfMass, spread } = stripShape(frame, spot, length);

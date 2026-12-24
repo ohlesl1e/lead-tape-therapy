@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { findSuggestions, type Suggestion } from './suggestion-finder';
+import { findSuggestions, type AllowedZones, type Suggestion } from './suggestion-finder';
 import {
 	resultingSpecs,
 	stripsToCut,
@@ -16,13 +16,13 @@ const racquet: Racquet = {
 	specs: { weight: 300, balance: 32, swingweight: 300 }
 };
 
-function suggest(target: ChangeableSpecs): Suggestion[] {
-	const outcome = findSuggestions(racquet, target, tape);
+function suggest(target: ChangeableSpecs, allowed?: AllowedZones): Suggestion[] {
+	const outcome = findSuggestions(racquet, target, tape, allowed);
 	if (outcome.kind !== 'suggestions') throw new Error(`No suggestions: ${outcome.kind}`);
 	return outcome.suggestions;
 }
 
-/** The hoop position a suggestion uses, or undefined for handle strips alone. */
+/** The hoop position a suggestion uses, or undefined if it leaves the hoop alone. */
 function hourOf({ spots }: Suggestion) {
 	return spots.find((spot): spot is HoopSpot => spot.zone === 'inside-hoop')?.hour;
 }
@@ -47,6 +47,8 @@ describe('a target reachable with known spots', () => {
 		midpoint
 	});
 
+	const fill = (weight: number): Spot => ({ zone: 'butt-cap', weight });
+
 	test.each<{ name: string; spots: Spot[] }>([
 		{ name: 'tip and handle', spots: [centred(12, 1, 15), handle(4, 12, 9)] },
 		{ name: 'the most tape that fits', spots: [centred(12, 2, 20, 18, 16), handle(8, 16, 10)] },
@@ -57,7 +59,11 @@ describe('a target reachable with known spots', () => {
 		{ name: "6 o'clock and handle", spots: [centred(6, 1, 20), handle(2, 8, 12)] },
 		{ name: 'two rows, and handle', spots: [pair(3, 51.6, 2, 16), handle(4, 12, 9)] },
 		{ name: 'stacks only', spots: [pair(4, 45.2, 2, 19, 17, 15)] },
-		{ name: 'handle only', spots: [handle(6, 10, 7.5)] }
+		{ name: 'handle only', spots: [handle(6, 10, 7.5)] },
+		{ name: 'butt cap only', spots: [fill(20)] },
+		{ name: 'tip and butt cap', spots: [centred(12, 1, 15), fill(9.5)] },
+		{ name: 'handle and butt cap', spots: [handle(8, 16, 10), fill(20)] },
+		{ name: 'all three', spots: [pair(3, 51.6, 2, 20, 18, 16), handle(8, 16, 10), fill(20)] }
 	])('is matched: $name', ({ spots }) => {
 		const target = resultingSpecs(racquet, spots, tape);
 		const [suggestion] = suggest(target);
@@ -79,7 +85,10 @@ describe('a target reachable with known spots', () => {
 
 	test('is matched with no more handle strips than it needs', () => {
 		// About 0.8 to 3 g on the handle will do, and one pair holds up to 3.2 g.
-		const [{ spots, misses }] = suggest({ weight: 302, balance: 32, swingweight: 306 });
+		const [{ spots, misses }] = suggest(
+			{ weight: 302, balance: 32, swingweight: 306 },
+			{ buttCap: false }
+		);
 		expect(misses).toEqual([]);
 		expect(spots.map((spot) => stripsToCut(spot).map(({ count }) => count))).toEqual([[1], [2]]);
 	});
@@ -88,6 +97,19 @@ describe('a target reachable with known spots', () => {
 		for (const { specs, spots } of suggest({ weight: 306.3, balance: 32.07, swingweight: 305.2 })) {
 			expect(specs).toEqual(resultingSpecs(racquet, spots, tape));
 		}
+	});
+});
+
+describe('switching off the butt cap', () => {
+	const usesFill = ({ spots }: Suggestion) => spots.some(({ zone }) => zone === 'butt-cap');
+
+	test.each([
+		{ weight: 312, balance: 31.5, swingweight: 303 },
+		{ weight: 330, balance: 30, swingweight: 306 },
+		{ weight: 320, balance: 30.3, swingweight: 301 }
+	])('removes it from every suggestion: %o', (target) => {
+		expect(suggest(target).some(usesFill)).toBe(true);
+		expect(suggest(target, { buttCap: false }).some(usesFill)).toBe(false);
 	});
 });
 
@@ -104,7 +126,7 @@ describe('comparing hoop positions', () => {
 	});
 
 	test('puts fewer spots first among equal matches', () => {
-		// 4 g at 3 and 9 is enough by itself; other positions need handle strips too.
+		// 4 g at 3 and 9 is enough by itself; other positions need a second spot too.
 		const target = resultingSpecs(
 			racquet,
 			[{ zone: 'inside-hoop', hour: 3, rows: 1, layers: [20], midpoint: 51.6 }],
@@ -128,7 +150,7 @@ describe('comparing hoop positions', () => {
 		expect(layerCounts).toEqual([1, 2]);
 	});
 
-	test('still offers hoop positions when handle strips alone match', () => {
+	test('still offers hoop positions when the hoop can be left alone', () => {
 		// All five hoop positions can match this too, but there are never more than five suggestions.
 		const suggestions = suggest({ weight: 303, balance: 31.8, swingweight: 301 });
 		expect(suggestions).toHaveLength(5);

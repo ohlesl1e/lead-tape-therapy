@@ -23,5 +23,8 @@ export const STACK = { maxLayers: 3, step: 2 };
 /** The handle zone, as heights above the butt. Strips run lengthwise in mirrored pairs. */
 export const HANDLE = { bottom: 2, top: 18, maxStrips: 8 };
 
+/** Every fill counts as sitting at this height above the butt. Its weight includes the silicone. */
+export const FILL = { height: 3, maxWeight: 20, weightStep: 0.5 };
+
 /** Resulting specs this close to the target count as a match. */
 export const MATCH_TOLERANCE = { weight: 1, balance: 0.1, swingweight: 1 };

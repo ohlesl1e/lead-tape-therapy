@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { pointWeight, resultingSpecs, type Racquet } from './specs-calculator';
+import { pointWeight, resultingSpecs, stripsToCut, type Racquet } from './specs-calculator';
 
 const tape = { weightPerCm: 0.1 };
 const racquet: Racquet = {
@@ -93,4 +93,15 @@ test('each layer of a stack counts from its own centre of mass, with its own spr
 test('a stacked pair counts both rows on both sides', () => {
 	const spot = { zone: 'inside-hoop', hour: 3, rows: 2, layers: [10, 8, 6], midpoint: 51.6 } as const;
 	expect(pointWeight(racquet, spot, tape).weight).toBeCloseTo(9.6, 9);
+});
+
+test('a fill counts its whole weight 3 cm above the butt', () => {
+	// 10 g at 3 cm: 0.01 kg × 7² = 0.49 kg·cm²; balance (9600 + 30) / 310.
+	const spot = { zone: 'butt-cap', weight: 10 } as const;
+	const specs = resultingSpecs(racquet, [spot], tape);
+	expect(specs.weight).toBeCloseTo(310, 9);
+	expect(specs.balance).toBeCloseTo(31.06452, 5);
+	expect(specs.swingweight).toBeCloseTo(300.49, 9);
+	expect(pointWeight(racquet, spot, tape)).toEqual({ weight: 10, centreOfMass: 3 });
+	expect(stripsToCut(spot)).toEqual([]);
 });

@@ -5,14 +5,15 @@
 	import NumberField from '#lib/NumberField.svelte';
 	import OutcomeReport from '#lib/OutcomeReport.svelte';
 	import type { ChangeableSpecs, Racquet, Tape } from '#lib/specs-calculator.ts';
-	import { findSuggestions, type Outcome } from '#lib/suggestion-finder.ts';
+	import { findSuggestions, type AllowedZones, type Outcome } from '#lib/suggestion-finder.ts';
 
 	const tape: Tape = { weightPerCm: PRESET_TAPE_WEIGHT_PER_CM };
 
 	let ready = $state(false);
 	let errors: FieldErrors = $state({});
-	let report: { outcome: Outcome; racquet: Racquet; target: ChangeableSpecs } | undefined =
-		$state.raw();
+	let report:
+		| { outcome: Outcome; racquet: Racquet; target: ChangeableSpecs; allowed: AllowedZones }
+		| undefined = $state.raw();
 	let reportHeading: HTMLHeadingElement | undefined = $state();
 
 	// Until the page's script is running, submitting would only reload the page.
@@ -34,7 +35,8 @@
 		}
 		const { racquet, target } = entries;
 		errors = {};
-		report = { outcome: findSuggestions(racquet, target, tape), racquet, target };
+		const allowed = { buttCap: data.has('buttCap') };
+		report = { outcome: findSuggestions(racquet, target, tape, allowed), racquet, target, allowed };
 		await tick();
 		reportHeading?.focus();
 	}
@@ -52,7 +54,7 @@
 	<h1>Lead Tape Therapy</h1>
 	<p>
 		Enter your racquet's current specs and your target specs. You'll get up to five ways to reach
-		them with 1/4 inch lead tape: strips to cut, and where to stick them. To match two racquets, use
+		them with 1/4 inch lead tape: strips to cut, and where to stick them, or a fill for the butt cap. To match two racquets, use
 		the second one's specs as the target specs.
 	</p>
 
@@ -83,6 +85,17 @@
 				<NumberField name="targetBalance" label="Balance" unit="cm" {errors} />
 				<NumberField name="targetSwingweight" label="Swingweight" unit="kg·cm²" {errors} />
 			</div>
+		</fieldset>
+		<fieldset>
+			<legend>Butt cap</legend>
+			<p id="butt-cap-hint">
+				Suggestions can include lead set in silicone inside the butt cap. Switch this off if you can't
+				or don't want to fill it.
+			</p>
+			<label class="checkbox">
+				<input type="checkbox" name="buttCap" checked aria-describedby="butt-cap-hint" />
+				Use the butt cap
+			</label>
 		</fieldset>
 		<button disabled={!ready}>Suggest tape</button>
 	</form>
@@ -190,6 +203,20 @@
 		grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
 		gap: 0.75rem 1rem;
 		margin-top: 0.5rem;
+	}
+	.checkbox {
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		width: fit-content;
+		min-height: 2.75rem;
+		cursor: pointer;
+	}
+	.checkbox input {
+		width: 1.25rem;
+		height: 1.25rem;
+		margin: 0;
+		accent-color: var(--accent);
 	}
 	button {
 		min-height: 3rem;
