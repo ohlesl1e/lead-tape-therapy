@@ -21,8 +21,8 @@
 	{#if reach}
 		<p>
 			{#if reach.kind === 'beyond-this-layout'}
-				<strong>This version can't build it.</strong> The target needs more tape, or tape in more
-				places, than strips at one hoop position and on the handle.
+				<strong>This version can't build it.</strong> Stacks at one hoop position and strips
+				on the handle don't hold enough tape for this target, or can't put it in the right places.
 			{:else}
 				<strong>No tape can reach this target.</strong>
 				{#if reach.kind === 'too-little-swingweight'}

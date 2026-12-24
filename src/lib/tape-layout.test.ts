@@ -6,11 +6,28 @@ const isMultipleOfHalf = (length: number) => Number.isInteger(length * 2);
 describe('buildable hoop spots', () => {
 	const racquet = { length: 68.58, hoop: { length: 34, width: 26 } };
 
-	test.each([12, 6] as const)("at %d o'clock are single strips up to 20 cm", (hour) => {
+	const everyHour = [12, 2, 3, 4, 6] as const;
+
+	test.each(everyHour)("at %d o'clock have strips cut to the half centimetre, 20 cm at most", (hour) => {
+		const lengths = buildableHoopSpots(racquet, hour).flatMap((s) => s.layers);
+		expect(lengths.every(isMultipleOfHalf)).toBe(true);
+		expect(Math.min(...lengths)).toBe(0.5);
+		expect(Math.max(...lengths)).toBe(20);
+	});
+
+	test.each(everyHour)("at %d o'clock fill both rows before stacking up to three layers", (hour) => {
 		const spots = buildableHoopSpots(racquet, hour);
-		expect(spots.every((s) => s.stripCount === 1 && isMultipleOfHalf(s.stripLength))).toBe(true);
-		expect(Math.min(...spots.map((s) => s.stripLength))).toBe(0.5);
-		expect(Math.max(...spots.map((s) => s.stripLength))).toBe(20);
+		const layouts = new Set(spots.map((s) => `${s.rows} × ${s.layers.length}`));
+		expect(layouts).toEqual(new Set(['1 × 1', '2 × 1', '2 × 2', '2 × 3']));
+	});
+
+	test.each(everyHour)("at %d o'clock step each layer in by 1 cm at each end", (hour) => {
+		const stacks = buildableHoopSpots(racquet, hour).map((s) => s.layers);
+		expect(stacks).toContainEqual([20, 18, 16]);
+		expect(stacks).toContainEqual([4.5, 2.5, 0.5]);
+		for (const layers of stacks) {
+			for (let i = 1; i < layers.length; i++) expect(layers[i - 1] - layers[i]).toBe(2);
+		}
 	});
 
 	test.each([
@@ -20,8 +37,6 @@ describe('buildable hoop spots', () => {
 		{ hour: 4, midpoint: 45.2 }
 	] as const)("at $hour o'clock are pairs with midpoints to the millimetre", ({ hour, midpoint }) => {
 		const spots = buildableHoopSpots(racquet, hour);
-		expect(spots.every((s) => s.stripCount === 2 && isMultipleOfHalf(s.stripLength))).toBe(true);
-		expect(Math.max(...spots.map((s) => s.stripLength))).toBe(20);
 		expect(new Set(spots.map((s) => 'midpoint' in s && s.midpoint))).toEqual(new Set([midpoint]));
 	});
 
@@ -29,7 +44,7 @@ describe('buildable hoop spots', () => {
 		// Inside a round hoop of radius 9 cm, the centreline is 9 × π/3 = 9.42 cm along the curve, so
 		// strips can be at most 18.85 cm.
 		const spots = buildableHoopSpots({ length: 68, hoop: { length: 20, width: 20 } }, hour);
-		expect(Math.max(...spots.map((s) => s.stripLength))).toBe(18.5);
+		expect(Math.max(...spots.flatMap((s) => s.layers))).toBe(18.5);
 	});
 });
 

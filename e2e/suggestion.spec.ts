@@ -1,4 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+const sidewaysOverflow = (page: Page) =>
+	page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 test('a player enters specs and compares suggestions', async ({ page }) => {
 	await page.goto('/');
@@ -27,12 +30,12 @@ test('a player enters specs and compares suggestions', async ({ page }) => {
 	await expect(pair).toContainText('This matches your target');
 	const hoop = pair.getByRole('listitem').filter({ hasText: 'Inside of the hoop' });
 	await expect(hoop).toContainText(/Cut 2 strips, each \d+(\.5)? cm long/);
-	await expect(hoop).toContainText('one on each side');
+	await expect(hoop).toContainText('Stick one strip on each side of the hoop');
 	await expect(hoop).toContainText('midpoint 51.6 cm above the butt');
 
 	const handle = pair.getByRole('listitem').filter({ hasText: 'Handle' });
 	await expect(handle).toContainText(/Cut [2468] strips, each \d+(\.5)? cm long/);
-	await expect(handle).toContainText(/[1234] on each side/);
+	await expect(handle).toContainText(/[1234] on each\s+side/);
 	await expect(handle).toContainText(/midpoint\s+\d+\.\d cm above the butt/);
 
 	const weight = pair.getByRole('row', { name: /^Weight/ });
@@ -43,9 +46,9 @@ test('a player enters specs and compares suggestions', async ({ page }) => {
 	await expect(tip).toContainText(/Cut 1 strip, \d+(\.5)? cm long/);
 	await expect(tip).toContainText("centred on 12 o'clock");
 
-	const nearMiss = cards.last();
-	await expect(nearMiss).toHaveAccessibleName(/6 o'clock/);
-	await expect(nearMiss).toContainText('Near miss. This misses on swingweight.');
+	const bottom = report.getByRole('article', { name: "6 o'clock", exact: true });
+	await expect(bottom).toContainText(/Cut 2 strips, each \d+(\.5)? cm long/);
+	await expect(bottom).toContainText('Stick one strip in each row centred on 6 o\'clock');
 
 	const spotWeights = pair.getByRole('table', { name: 'Each spot as a point weight' });
 	await expect(spotWeights).toBeHidden();
@@ -56,8 +59,24 @@ test('a player enters specs and compares suggestions', async ({ page }) => {
 
 	// Nothing scrolls sideways on the narrowest phones, even with details open.
 	await page.setViewportSize({ width: 320, height: 640 });
-	const overflow = await page.evaluate(
-		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+	expect(await sidewaysOverflow(page)).toBe(0);
+
+	// A heavier target takes stacks, and not every position can match it.
+	await target.getByLabel('Weight (g)').fill('318');
+	await target.getByLabel('Balance').fill('32');
+	await target.getByLabel('Swingweight').fill('316');
+	await page.getByRole('button', { name: 'Suggest tape' }).press('Enter');
+
+	await expect(pair).toContainText('This matches your target');
+	const stack = pair.getByRole('listitem').filter({ hasText: 'Inside of the hoop' });
+	const layers = stack.getByRole('list').getByRole('listitem');
+	await expect(layers).toHaveCount(2);
+	await expect(layers.first()).toHaveText(
+		/^Layer 1, against the frame: 4 strips, each \d+(\.5)? cm long, 2 for each row$/
 	);
-	expect(overflow).toBe(0);
+	await expect(layers.last()).toHaveText(/^Layer 2: 4 strips, each \d+(\.5)? cm long, 2 for each row$/);
+	expect((await stack.innerText()).match(/51\.6 cm above the butt/g)).toHaveLength(1);
+
+	await expect(cards.last()).toContainText('Near miss. This misses on');
+	expect(await sidewaysOverflow(page)).toBe(0);
 });

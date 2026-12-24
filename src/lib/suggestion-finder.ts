@@ -3,6 +3,7 @@ import type { Hour } from './hoop-geometry';
 import {
 	addedBySpot,
 	addToSpecs,
+	stripsToCut,
 	swingweightLimits,
 	type Addition,
 	type Racquet,
@@ -57,10 +58,23 @@ export function findSuggestions(racquet: Racquet, target: ChangeableSpecs, tape:
 	const currentMisses = missedSpecs(racquet.specs, target);
 	if (currentMisses.length === 0) return { kind: 'already-matches' };
 
-	const nothing: Candidate = { spots: [], addition: { weight: 0, moment: 0, swingweight: 0 } };
+	const nothing: Candidate = {
+		spots: [],
+		addition: { weight: 0, moment: 0, swingweight: 0 },
+		layerCount: 0,
+		stripCount: 0
+	};
 	const candidatesFrom = (spots: Spot[]): Candidate[] =>
-		spots.map((spot) => ({ spots: [spot], addition: addedBySpot(racquet, spot, tape) }));
-	const handles = [nothing, ...candidatesFrom(buildableHandleSpots())];
+		spots.map((spot) => {
+			const layers = stripsToCut(spot);
+			return {
+				spots: [spot],
+				addition: addedBySpot(racquet, spot, tape),
+				layerCount: layers.length,
+				stripCount: layers.reduce((total, { count }) => total + count, 0)
+			};
+		});
+	const handles = inBatches([nothing, ...candidatesFrom(buildableHandleSpots())]);
 
 	const withoutHoopTape = bestOf(racquet, target, [nothing], handles);
 	// Leave out positions where tape on the hoop only takes the racquet further from the target.
@@ -88,22 +102,65 @@ interface Found {
 	rank: number[];
 }
 
-/** The best way to combine one candidate from each list. */
+/** Neighbouring candidates, with the range of what they add so that they can be ruled out together. */
+interface Batch {
+	candidates: Candidate[];
+	least: Addition;
+	most: Addition;
+}
+
+const BATCH_SIZE = 50;
+
+function inBatches(candidates: Candidate[]): Batch[] {
+	const batches: Batch[] = [];
+	for (let i = 0; i < candidates.length; i += BATCH_SIZE) {
+		const batch = candidates.slice(i, i + BATCH_SIZE);
+		const extremes = (pick: (...values: number[]) => number): Addition => ({
+			weight: pick(...batch.map(({ addition }) => addition.weight)),
+			moment: pick(...batch.map(({ addition }) => addition.moment)),
+			swingweight: pick(...batch.map(({ addition }) => addition.swingweight))
+		});
+		batches.push({ candidates: batch, least: extremes(Math.min), most: extremes(Math.max) });
+	}
+	return batches;
+}
+
+/** The least that any of a batch could miss swingweight and balance by, together with a hoop spot. */
+function leastMiss(
+	racquet: Racquet,
+	target: ChangeableSpecs,
+	{ addition }: Candidate,
+	{ least, most }: Batch
+): number {
+	const low = addToSpecs(racquet.specs, [addition, { ...least, weight: most.weight }]);
+	const high = addToSpecs(racquet.specs, [addition, { ...most, weight: least.weight }]);
+	const nearest = (name: SpecName) => Math.min(high[name], Math.max(low[name], target[name]));
+	return balanceAndSwingweightMiss(
+		{ ...target, balance: nearest('balance'), swingweight: nearest('swingweight') },
+		target
+	);
+}
+
+/** The best way to combine a hoop candidate with a handle candidate. */
 function bestOf(
 	racquet: Racquet,
 	target: ChangeableSpecs,
 	hoops: Candidate[],
-	handles: Candidate[]
+	handles: Batch[]
 ): Found {
 	let best: Found | undefined;
 	for (const hoop of hoops) {
-		for (const handle of handles) {
-			const specs = addToSpecs(racquet.specs, [hoop.addition, handle.addition]);
-			// This alone rules out most combinations, and skipping the rest of their ranking saves time.
-			if (best && balanceAndSwingweightMiss(specs, target) > best.rank[0]) continue;
-			const spots = [...hoop.spots, ...handle.spots];
-			const rank = rankOf(specs, target, spots);
-			if (!best || isBetter(rank, best.rank)) best = { spots, specs, rank };
+		for (const batch of handles) {
+			if (best && leastMiss(racquet, target, hoop, batch) > best.rank[0]) continue;
+			for (const handle of batch.candidates) {
+				const specs = addToSpecs(racquet.specs, [hoop.addition, handle.addition]);
+				// This alone rules out most combinations, and skipping the rest of their ranking saves time.
+				if (best && balanceAndSwingweightMiss(specs, target) > best.rank[0]) continue;
+				const rank = rankOf(specs, target, hoop, handle);
+				if (!best || isBetter(rank, best.rank)) {
+					best = { spots: [...hoop.spots, ...handle.spots], specs, rank };
+				}
+			}
 		}
 	}
 	return best!;
@@ -152,6 +209,9 @@ function reachOf(racquet: Racquet, target: ChangeableSpecs): Reach {
 interface Candidate {
 	spots: Spot[];
 	addition: Addition;
+	/** How many layers the tallest stack has. */
+	layerCount: number;
+	stripCount: number;
 }
 
 /** Distance from the target, in tolerances: over 1 is a miss. */
@@ -177,17 +237,24 @@ function balanceAndSwingweightMiss(specs: ChangeableSpecs, target: ChangeableSpe
 
 /**
  * Lower is better, earlier entries first: how far swingweight and balance miss, then how
- * far weight misses, then fewer spots, then fewer strips to cut, then closeness within tolerance.
+ * far weight misses, then fewer spots, then fewer layers, then fewer strips to cut, then closeness
+ * within tolerance.
  */
-function rankOf(specs: ChangeableSpecs, target: ChangeableSpecs, spots: Spot[]): number[] {
+function rankOf(
+	specs: ChangeableSpecs,
+	target: ChangeableSpecs,
+	hoop: Candidate,
+	handle: Candidate
+): number[] {
 	const weight = distance(specs, target, 'weight');
 	const balance = distance(specs, target, 'balance');
 	const swingweight = distance(specs, target, 'swingweight');
 	return [
 		balanceAndSwingweightMiss(specs, target),
 		beyond(weight),
-		spots.length,
-		spots.reduce((count, spot) => count + spot.stripCount, 0),
+		hoop.spots.length + handle.spots.length,
+		Math.max(hoop.layerCount, handle.layerCount),
+		hoop.stripCount + handle.stripCount,
 		Math.hypot(balance, swingweight, weight)
 	];
 }

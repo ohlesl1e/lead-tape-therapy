@@ -65,30 +65,39 @@ function curveSpeed({ halfLength, halfWidth }: Outline, angle: number): number {
 	return Math.hypot(halfWidth * Math.cos(angle), halfLength * Math.sin(angle));
 }
 
+/** The angle reached by moving a short distance along the curve, by the Runge-Kutta method. */
+function angleAfter(outline: Outline, angle: number, distance: number): number {
+	const a = distance / curveSpeed(outline, angle);
+	const b = distance / curveSpeed(outline, angle + a / 2);
+	const c = distance / curveSpeed(outline, angle + b / 2);
+	const d = distance / curveSpeed(outline, angle + c);
+	return angle + (a + 2 * b + 2 * c + d) / 6;
+}
+
 /** A strip following the outline, given the height of its midpoint. */
 export function hoopStrip(outline: Outline, midpoint: number, length: number): StripShape {
 	const { tipHeight, halfLength } = outline;
 	const depth = (angle: number) => halfLength * (1 - Math.cos(angle));
 
-	// Walk from the midpoint to each end in equal steps along the curve, each carrying the same
-	// weight. The second-order (midpoint) step finds the middle of each piece.
-	const pieces = 1000;
-	const piece = length / 2 / pieces;
+	// Walk from the midpoint to each end in equal steps along the curve, adding up depths by
+	// Simpson's rule. Being fourth-order, this needs few steps, and a search measures many strips.
+	const steps = 40;
+	const step = length / 2 / steps;
 	let depthSum = 0;
 	let depthSquaredSum = 0;
-	for (const step of [-piece, piece]) {
+	for (const direction of [-1, 1]) {
 		let angle = angleAt(outline, midpoint);
-		for (let i = 0; i < pieces; i++) {
-			const middle = angle + step / 2 / curveSpeed(outline, angle);
-			depthSum += depth(middle);
-			depthSquaredSum += depth(middle) ** 2;
-			angle += step / curveSpeed(outline, middle);
+		for (let i = 0; i <= steps; i++) {
+			const share = (i === 0 || i === steps ? 1 : i % 2 === 1 ? 4 : 2) / (3 * steps);
+			depthSum += share * depth(angle);
+			depthSquaredSum += share * depth(angle) ** 2;
+			angle = angleAfter(outline, angle, direction * step);
 		}
 	}
-	const meanDepth = depthSum / (2 * pieces);
+	const meanDepth = depthSum / 2;
 	return {
 		centreOfMass: tipHeight - meanDepth,
-		spread: depthSquaredSum / (2 * pieces) - meanDepth ** 2
+		spread: depthSquaredSum / 2 - meanDepth ** 2
 	};
 }
 

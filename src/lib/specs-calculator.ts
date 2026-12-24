@@ -51,21 +51,24 @@ export interface Tape {
 /** Where tape can go, whatever the racquet's specs. */
 export type Frame = Pick<Racquet, 'length' | 'hoop'>;
 
-/** A strip inside the hoop, centred on 12 or 6 o'clock. */
-export interface CentredHoopSpot {
-	zone: 'inside-hoop';
-	hour: 12 | 6;
-	stripCount: 1;
-	stripLength: number;
+/** Identical stacks of tape in one or more rows. */
+export interface Stacks {
+	rows: 1 | 2;
+	/** The cut length of each layer, starting with the one against the frame. */
+	layers: readonly number[];
 }
 
-/** A strip on each side of the inside of the hoop, mirrored. The hour is the right-hand one. */
-export interface PairedHoopSpot {
+/** Tape inside the hoop, centred on 12 or 6 o'clock. */
+export interface CentredHoopSpot extends Stacks {
+	zone: 'inside-hoop';
+	hour: 12 | 6;
+}
+
+/** Tape on each side of the inside of the hoop, mirrored. The hour is the right-hand one. */
+export interface PairedHoopSpot extends Stacks {
 	zone: 'inside-hoop';
 	hour: 2 | 3 | 4;
-	stripCount: 2;
-	stripLength: number;
-	/** Height in cm above the butt of both midpoints, rounded so it can be measured. */
+	/** Height in cm above the butt of every midpoint, rounded so it can be measured. */
 	midpoint: number;
 }
 
@@ -88,21 +91,31 @@ export interface Addition {
 	swingweight: number;
 }
 
-function shapeOf(frame: Frame, spot: Spot): StripShape {
-	if (spot.zone === 'handle') return straightStrip(spot.midpoint, spot.stripLength);
-	const outline = insideOutline(frame.length, frame.hoop);
-	const midpoint = 'midpoint' in spot ? spot.midpoint : clockHeight(outline, spot.hour);
-	return hoopStrip(outline, midpoint, spot.stripLength);
+/** Every strip to cut for a spot, grouped by layer, starting with the one against the frame. */
+export function stripsToCut(spot: Spot): { count: number; length: number }[] {
+	if (spot.zone === 'handle') return [{ count: spot.stripCount, length: spot.stripLength }];
+	const sides = 'midpoint' in spot ? 2 : 1;
+	return spot.layers.map((length) => ({ count: sides * spot.rows, length }));
 }
 
+function stripShape(frame: Frame, spot: Spot, length: number): StripShape {
+	if (spot.zone === 'handle') return straightStrip(spot.midpoint, length);
+	const outline = insideOutline(frame.length, frame.hoop);
+	const midpoint = 'midpoint' in spot ? spot.midpoint : clockHeight(outline, spot.hour);
+	return hoopStrip(outline, midpoint, length);
+}
+
+/** Works layer by layer, because a shorter layer follows less of the curve. */
 export function addedBySpot(frame: Frame, spot: Spot, tape: Tape): Addition {
-	const { centreOfMass, spread } = shapeOf(frame, spot);
-	const weight = spot.stripCount * spot.stripLength * tape.weightPerCm;
-	return {
-		weight,
-		moment: weight * centreOfMass,
-		swingweight: (weight / 1000) * ((centreOfMass - SWINGWEIGHT_AXIS) ** 2 + spread)
-	};
+	const added: Addition = { weight: 0, moment: 0, swingweight: 0 };
+	for (const { count, length } of stripsToCut(spot)) {
+		const { centreOfMass, spread } = stripShape(frame, spot, length);
+		const weight = count * length * tape.weightPerCm;
+		added.weight += weight;
+		added.moment += weight * centreOfMass;
+		added.swingweight += (weight / 1000) * ((centreOfMass - SWINGWEIGHT_AXIS) ** 2 + spread);
+	}
+	return added;
 }
 
 /** A spot as calculators that work in point weights would give it. */

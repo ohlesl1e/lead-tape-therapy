@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { STACK } from './assumptions';
 	import SpecsTable from './SpecsTable.svelte';
 	import {
 		pointWeight,
+		stripsToCut,
 		type ChangeableSpecs,
+		type HoopSpot,
 		type Racquet,
-		type Spot,
 		type Tape
 	} from './specs-calculator';
 	import type { Suggestion } from './suggestion-finder';
@@ -26,12 +28,48 @@
 		suggestion.spots.map((spot) => ({ spot: spotName(spot), ...pointWeight(racquet, spot, tape) }))
 	);
 
-	function cutting({ stripCount, stripLength }: Spot): string {
-		return stripCount === 1
-			? `Cut 1 strip, ${stripLength} cm long.`
-			: `Cut ${stripCount} strips, each ${stripLength} cm long.`;
-	}
+	const cutting = ({ count, length }: { count: number; length: number }) =>
+		count === 1 ? `1 strip, ${length} cm long` : `${count} strips, each ${length} cm long`;
+
+	const layerName = (index: number) =>
+		index === 0 ? 'Layer 1, against the frame' : `Layer ${index + 1}`;
 </script>
+
+{#snippet hoopTape(spot: HoopSpot, layers: { count: number; length: number }[])}
+	{#if layers.length === 1}
+		<p>
+			Cut {cutting(layers[0])}.
+			{#if spot.rows === 2}
+				Use both rows, one on each side of the strings. Stick one strip in each row
+			{:else if 'midpoint' in spot}
+				Use one row, on the same side of the strings for both. Stick one strip
+			{:else}
+				Use one row, on either side of the strings. Stick the strip
+			{/if}
+			{@render position(spot)}
+		</p>
+	{:else}
+		<p>Use both rows, one on each side of the strings, with the same stack in each. Cut:</p>
+		<ul class="layers">
+			{#each layers as layer, i (i)}
+				<li>{layerName(i)}: {cutting(layer)}, {layer.count / spot.rows} for each row</li>
+			{/each}
+		</ul>
+		<p>
+			Stick one stack in each row {@render position(spot)}
+			Start with the longest strip. Each layer ends {STACK.step / 2} cm short of the one below at each
+			end.
+		</p>
+	{/if}
+{/snippet}
+
+{#snippet position(spot: HoopSpot)}
+	{#if 'midpoint' in spot}
+		on each side of the hoop, with every midpoint {spot.midpoint.toFixed(1)} cm above the butt.
+	{:else}
+		centred on {spot.hour} o'clock.
+	{/if}
+{/snippet}
 
 <article aria-labelledby={id}>
 	<h3 {id}>{name}</h3>
@@ -45,18 +83,14 @@
 		{#each suggestion.spots as spot (spot.zone)}
 			<li>
 				<h4>{spotName(spot)}</h4>
-				<p>
-					{cutting(spot)}
-					{#if spot.zone === 'handle'}
-						Stick them lengthwise, {spot.stripCount / 2} on each side, with every midpoint
-						{spot.midpoint.toFixed(1)} cm above the butt.
-					{:else if 'midpoint' in spot}
-						Stick one on each side of the hoop, with each midpoint {spot.midpoint.toFixed(1)} cm above
-						the butt.
-					{:else}
-						Stick it centred on {spot.hour} o'clock.
-					{/if}
-				</p>
+				{#if spot.zone === 'handle'}
+					<p>
+						Cut {cutting(stripsToCut(spot)[0])}. Stick them lengthwise, {spot.stripCount / 2} on each
+						side, with every midpoint {spot.midpoint.toFixed(1)} cm above the butt.
+					</p>
+				{:else}
+					{@render hoopTape(spot, stripsToCut(spot))}
+				{/if}
 			</li>
 		{/each}
 	</ul>
@@ -129,6 +163,16 @@
 	li {
 		padding-left: 0.875rem;
 		border-left: 0.25rem solid var(--accent);
+	}
+	.layers {
+		gap: 0.25rem;
+		margin: 0.25rem 0;
+		padding-left: 1.25rem;
+		list-style: disc;
+	}
+	.layers li {
+		padding: 0;
+		border: 0;
 	}
 	.miss {
 		color: var(--error);
