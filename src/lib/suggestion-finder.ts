@@ -1,4 +1,5 @@
 import { MATCH_TOLERANCE } from './assumptions';
+import type { Hour } from './hoop-geometry';
 import {
 	addedBySpot,
 	addToSpecs,
@@ -9,7 +10,7 @@ import {
 	type Spot,
 	type Tape
 } from './specs-calculator';
-import { buildableHandleSpots, buildableTipSpots } from './tape-layout';
+import { buildableHandleSpots, buildableHoopSpots } from './tape-layout';
 
 export type SpecName = keyof ChangeableSpecs;
 
@@ -23,56 +24,92 @@ export type Reach =
 	| { kind: 'balance-too-far' }
 	| { kind: 'beyond-this-layout' };
 
+export interface Suggestion {
+	spots: Spot[];
+	/** What the racquet will really be with these strips. */
+	specs: ChangeableSpecs;
+	/** The specs outside tolerance. Empty for a match, otherwise this is a near miss. */
+	misses: SpecName[];
+}
+
 export type Outcome =
 	| {
-			kind: 'suggestion';
-			spots: Spot[];
-			/** What the racquet will really be with these strips. */
-			specs: ChangeableSpecs;
-			/** The specs outside tolerance. Empty for a match. */
-			misses: SpecName[];
-			/** Only for a near miss. */
+			kind: 'suggestions';
+			/** Best first, and never empty. */
+			suggestions: Suggestion[];
+			/** Only when all of them are near misses. */
 			reach?: Reach;
 	  }
 	| { kind: 'target-lighter' }
 	| { kind: 'already-matches' }
 	| { kind: 'tape-cannot-help'; misses: SpecName[]; reach: Reach };
 
+const HOOP_POSITIONS: Hour[] = [12, 2, 3, 4, 6];
+
 /**
- * Finds the best set of strips by trying every buildable tip and handle spot, alone and together.
- * Trying only what can be cut with a ruler means there is no separate rounding step to lose a match.
+ * Finds the best set of strips for each hoop position by trying every buildable spot there with
+ * every buildable handle spot, and each alone. Trying only what can be cut with a ruler means there
+ * is no separate rounding step to lose a match.
  */
-export function findSuggestion(racquet: Racquet, target: ChangeableSpecs, tape: Tape): Outcome {
+export function findSuggestions(racquet: Racquet, target: ChangeableSpecs, tape: Tape): Outcome {
 	if (target.weight < racquet.specs.weight) return { kind: 'target-lighter' };
+	const currentMisses = missedSpecs(racquet.specs, target);
+	if (currentMisses.length === 0) return { kind: 'already-matches' };
 
-	const withAdditions = (spots: Spot[]) => [
-		{ spots: [], additions: [] },
-		...spots.map((spot) => ({ spots: [spot], additions: [addedBySpot(racquet, spot, tape)] }))
-	];
-	const tips: Candidate[] = withAdditions(buildableTipSpots());
-	const handles: Candidate[] = withAdditions(buildableHandleSpots());
+	const nothing: Candidate = { spots: [], addition: { weight: 0, moment: 0, swingweight: 0 } };
+	const candidatesFrom = (spots: Spot[]): Candidate[] =>
+		spots.map((spot) => ({ spots: [spot], addition: addedBySpot(racquet, spot, tape) }));
+	const handles = [nothing, ...candidatesFrom(buildableHandleSpots())];
 
-	let best: { tip: Candidate; handle: Candidate; specs: ChangeableSpecs; rank: number[] } | undefined;
-	for (const tip of tips) {
+	const withoutHoopTape = bestOf(racquet, target, [nothing], handles);
+	const withHoopTape = HOOP_POSITIONS.map((hour) =>
+		bestOf(racquet, target, candidatesFrom(buildableHoopSpots(racquet, hour)), handles)
+	).filter((found) => isBetter(found.rank, withoutHoopTape.rank));
+	// A position is left out where tape on the hoop does no good. Handle strips alone then stand in
+	// for every such position, once.
+	const found =
+		withHoopTape.length < HOOP_POSITIONS.length
+			? [...withHoopTape, withoutHoopTape]
+			: withHoopTape;
+
+	const suggestions = found
+		.filter(({ spots }) => spots.length > 0)
+		.sort((a, b) => compareRanks(a.rank, b.rank))
+		.map(({ spots, specs }) => ({ spots, specs, misses: missedSpecs(specs, target) }));
+
+	if (suggestions.length === 0) {
+		return { kind: 'tape-cannot-help', misses: currentMisses, reach: reachOf(racquet, target) };
+	}
+	return suggestions[0].misses.length === 0
+		? { kind: 'suggestions', suggestions }
+		: { kind: 'suggestions', suggestions, reach: reachOf(racquet, target) };
+}
+
+interface Found {
+	spots: Spot[];
+	specs: ChangeableSpecs;
+	rank: number[];
+}
+
+/** The best way to combine one candidate from each list. */
+function bestOf(
+	racquet: Racquet,
+	target: ChangeableSpecs,
+	hoops: Candidate[],
+	handles: Candidate[]
+): Found {
+	let best: Found | undefined;
+	for (const hoop of hoops) {
 		for (const handle of handles) {
-			const specs = addToSpecs(racquet.specs, [...tip.additions, ...handle.additions]);
-			const rank = rankOf(specs, target, [...tip.spots, ...handle.spots]);
-			if (!best || isBetter(rank, best.rank)) best = { tip, handle, specs, rank };
+			const specs = addToSpecs(racquet.specs, [hoop.addition, handle.addition]);
+			// This alone rules out most combinations, and skipping the rest of their ranking saves time.
+			if (best && balanceAndSwingweightMiss(specs, target) > best.rank[0]) continue;
+			const spots = [...hoop.spots, ...handle.spots];
+			const rank = rankOf(specs, target, spots);
+			if (!best || isBetter(rank, best.rank)) best = { spots, specs, rank };
 		}
 	}
-
-	const { tip, handle, specs } = best!;
-	const spots = [...tip.spots, ...handle.spots];
-	const misses = missedSpecs(specs, target);
-	if (misses.length === 0) {
-		return spots.length > 0
-			? { kind: 'suggestion', spots, specs, misses }
-			: { kind: 'already-matches' };
-	}
-	const reach = reachOf(racquet, target);
-	return spots.length > 0
-		? { kind: 'suggestion', spots, specs, misses, reach }
-		: { kind: 'tape-cannot-help', misses, reach };
+	return best!;
 }
 
 function reachOf(racquet: Racquet, target: ChangeableSpecs): Reach {
@@ -117,7 +154,7 @@ function reachOf(racquet: Racquet, target: ChangeableSpecs): Reach {
 
 interface Candidate {
 	spots: Spot[];
-	additions: Addition[];
+	addition: Addition;
 }
 
 /** Distance from the target, in tolerances: over 1 is a miss. */
@@ -132,6 +169,15 @@ function missedSpecs(specs: ChangeableSpecs, target: ChangeableSpecs): SpecName[
 	);
 }
 
+/** How far a distance goes past tolerance. Zero for anything within it. */
+const beyond = (distance: number) => Math.max(0, distance - 1);
+
+function balanceAndSwingweightMiss(specs: ChangeableSpecs, target: ChangeableSpecs): number {
+	const balance = beyond(distance(specs, target, 'balance'));
+	const swingweight = beyond(distance(specs, target, 'swingweight'));
+	return Math.sqrt(balance * balance + swingweight * swingweight);
+}
+
 /**
  * Lower is better, earlier entries first: how far swingweight and balance miss, then how
  * far weight misses, then fewer spots, then fewer strips to cut, then closeness within tolerance.
@@ -140,10 +186,8 @@ function rankOf(specs: ChangeableSpecs, target: ChangeableSpecs, spots: Spot[]):
 	const weight = distance(specs, target, 'weight');
 	const balance = distance(specs, target, 'balance');
 	const swingweight = distance(specs, target, 'swingweight');
-	// Zero for anything within tolerance.
-	const beyond = (d: number) => Math.max(0, d - 1);
 	return [
-		Math.hypot(beyond(balance), beyond(swingweight)),
+		balanceAndSwingweightMiss(specs, target),
 		beyond(weight),
 		spots.length,
 		spots.reduce((count, spot) => count + spot.stripCount, 0),
@@ -151,7 +195,12 @@ function rankOf(specs: ChangeableSpecs, target: ChangeableSpecs, spots: Spot[]):
 	];
 }
 
+/** Negative if a is better, like a sort comparison. */
+function compareRanks(a: number[], b: number[]): number {
+	const i = a.findIndex((value, i) => value !== b[i]);
+	return i < 0 ? 0 : a[i] - b[i];
+}
+
 function isBetter(rank: number[], best: number[]): boolean {
-	const i = rank.findIndex((value, i) => value !== best[i]);
-	return i >= 0 && rank[i] < best[i];
+	return compareRanks(rank, best) < 0;
 }

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { resultingSpecs, type Racquet } from './specs-calculator';
+import { pointWeight, resultingSpecs, type Racquet } from './specs-calculator';
 
 const tape = { weightPerCm: 0.1 };
 const racquet: Racquet = {
@@ -29,7 +29,7 @@ test('a tip strip counts from its own centre of mass, below the tip', () => {
 	// spread 0.77404 cm². The same weight as a point at the tip would add 3.927 kg·cm².
 	const specs = resultingSpecs(
 		{ ...racquet, length: 61, hoop: { length: 22, width: 22 } },
-		[{ zone: 'inside-hoop', stripCount: 1, stripLength: 15.707963 }],
+		[{ zone: 'inside-hoop', hour: 12, stripCount: 1, stripLength: 15.707963 }],
 		tape
 	);
 	expect(specs.weight).toBeCloseTo(301.5708, 4);
@@ -42,7 +42,7 @@ test('very short strips agree with point weights', () => {
 	const specs = resultingSpecs(
 		racquet,
 		[
-			{ zone: 'inside-hoop', stripCount: 1, stripLength: 0.5 },
+			{ zone: 'inside-hoop', hour: 12, stripCount: 1, stripLength: 0.5 },
 			{ zone: 'handle', stripCount: 2, stripLength: 0.5, midpoint: 12 }
 		],
 		tape
@@ -50,4 +50,29 @@ test('very short strips agree with point weights', () => {
 	expect(specs.weight).toBeCloseTo(300.15, 9);
 	expect(specs.balance).toBeCloseTo(9604.579 / 300.15, 4);
 	expect(specs.swingweight).toBeCloseTo(300.16618, 3);
+});
+
+test("a pair counts both strips from their centre of mass, not from their midpoints", () => {
+	// Two quarters of a circle of radius 10 with its centre at 50 cm, midpoints at 55 cm:
+	// 3.14159 g, centre of mass 54.50158 cm, spread 13.8203 cm².
+	const spot = { zone: 'inside-hoop', hour: 2, stripCount: 2, stripLength: 15.707963, midpoint: 55 } as const;
+	const round = { ...racquet, length: 61, hoop: { length: 22, width: 22 } };
+	const specs = resultingSpecs(round, [spot], tape);
+	expect(specs.weight).toBeCloseTo(303.14159, 4);
+	expect(specs.balance).toBeCloseTo((9600 + 171.2218) / 303.14159, 4);
+	expect(specs.swingweight).toBeCloseTo(306.2649, 3);
+
+	const point = pointWeight(round, spot, tape);
+	expect(point.weight).toBeCloseTo(3.14159, 4);
+	expect(point.centreOfMass).toBeCloseTo(54.50158, 4);
+});
+
+test("a strip centred on 6 o'clock balances above the bottom of the hoop", () => {
+	// The quarter circle at the tip, upside down: 9.00316 cm below the centre instead of above.
+	const point = pointWeight(
+		{ length: 61, hoop: { length: 22, width: 22 } },
+		{ zone: 'inside-hoop', hour: 6, stripCount: 1, stripLength: 15.707963 },
+		tape
+	);
+	expect(point.centreOfMass).toBeCloseTo(40.99684, 4);
 });

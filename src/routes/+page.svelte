@@ -4,12 +4,15 @@
 	import { readEntries, type FieldErrors } from '#lib/entries.ts';
 	import NumberField from '#lib/NumberField.svelte';
 	import OutcomeReport from '#lib/OutcomeReport.svelte';
-	import type { ChangeableSpecs } from '#lib/specs-calculator.ts';
-	import { findSuggestion, type Outcome } from '#lib/suggestion-finder.ts';
+	import type { ChangeableSpecs, Racquet, Tape } from '#lib/specs-calculator.ts';
+	import { findSuggestions, type Outcome } from '#lib/suggestion-finder.ts';
+
+	const tape: Tape = { weightPerCm: PRESET_TAPE_WEIGHT_PER_CM };
 
 	let ready = $state(false);
 	let errors: FieldErrors = $state({});
-	let report: { outcome: Outcome; current: ChangeableSpecs; target: ChangeableSpecs } | undefined = $state.raw();
+	let report: { outcome: Outcome; racquet: Racquet; target: ChangeableSpecs } | undefined =
+		$state.raw();
 	let reportHeading: HTMLHeadingElement | undefined = $state();
 
 	// Until the page's script is running, submitting would only reload the page.
@@ -31,11 +34,7 @@
 		}
 		const { racquet, target } = entries;
 		errors = {};
-		report = {
-			outcome: findSuggestion(racquet, target, { weightPerCm: PRESET_TAPE_WEIGHT_PER_CM }),
-			current: racquet.specs,
-			target
-		};
+		report = { outcome: findSuggestions(racquet, target, tape), racquet, target };
 		await tick();
 		reportHeading?.focus();
 	}
@@ -52,8 +51,9 @@
 <main>
 	<h1>Lead Tape Therapy</h1>
 	<p>
-		Enter your racquet's current specs and your target specs. You'll get strips of 1/4 inch lead tape to
-		cut, and where to stick them. To match two racquets, use the second one's specs as the target specs.
+		Enter your racquet's current specs and your target specs. You'll get up to five ways to reach
+		them with 1/4 inch lead tape: strips to cut, and where to stick them. To match two racquets, use
+		the second one's specs as the target specs.
 	</p>
 
 	<!-- Any edit clears the report, so it can never disagree with the entries above it. -->
@@ -90,9 +90,9 @@
 	{#if report}
 		<section aria-labelledby="report-heading">
 			<h2 id="report-heading" tabindex="-1" bind:this={reportHeading}>
-				{report.outcome.kind === 'suggestion' ? 'Suggestion' : 'No tape to suggest'}
+				{report.outcome.kind === 'suggestions' ? 'Suggestions' : 'No tape to suggest'}
 			</h2>
-			<OutcomeReport {...report} />
+			<OutcomeReport {...report} {tape} />
 		</section>
 	{/if}
 </main>
@@ -122,6 +122,35 @@
 	:global(:focus-visible) {
 		outline: 3px solid var(--accent);
 		outline-offset: 2px;
+	}
+	/* Every table in the report looks the same, whichever component it is in. */
+	:global(table) {
+		width: 100%;
+		border-collapse: collapse;
+		font-variant-numeric: tabular-nums;
+	}
+	:global(caption) {
+		padding-bottom: 0.25rem;
+		text-align: left;
+		font-weight: 600;
+	}
+	:global(th),
+	:global(td) {
+		padding: 0.5rem 0.1875rem;
+		border-bottom: 1px solid var(--line);
+		text-align: right;
+		vertical-align: top;
+	}
+	:global(th:first-child) {
+		padding-left: 0;
+		text-align: left;
+	}
+	:global(th:last-child),
+	:global(td:last-child) {
+		padding-right: 0;
+	}
+	:global(th) {
+		font-weight: 500;
 	}
 	main {
 		max-width: 42rem;

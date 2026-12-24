@@ -15,7 +15,14 @@
  * Reference: Howard Brody, Rod Cross and Crawford Lindsey, "The Physics and Technology of Tennis".
  * The formulas were written from general mechanics and have not yet been checked against the book.
  */
-import { insideOutline, straightStrip, tipStrip, type Hoop } from './hoop-geometry';
+import {
+	clockHeight,
+	hoopStrip,
+	insideOutline,
+	straightStrip,
+	type Hoop,
+	type StripShape
+} from './hoop-geometry';
 
 const SWINGWEIGHT_AXIS = 10;
 
@@ -41,12 +48,28 @@ export interface Tape {
 	weightPerCm: number;
 }
 
-/** A strip inside the hoop, centred on 12 o'clock. */
-export interface TipSpot {
+/** Where tape can go, whatever the racquet's specs. */
+export type Frame = Pick<Racquet, 'length' | 'hoop'>;
+
+/** A strip inside the hoop, centred on 12 or 6 o'clock. */
+export interface CentredHoopSpot {
 	zone: 'inside-hoop';
+	hour: 12 | 6;
 	stripCount: 1;
 	stripLength: number;
 }
+
+/** A strip on each side of the inside of the hoop, mirrored. The hour is the right-hand one. */
+export interface PairedHoopSpot {
+	zone: 'inside-hoop';
+	hour: 2 | 3 | 4;
+	stripCount: 2;
+	stripLength: number;
+	/** Height in cm above the butt of both midpoints, rounded so it can be measured. */
+	midpoint: number;
+}
+
+export type HoopSpot = CentredHoopSpot | PairedHoopSpot;
 
 /** Lengthwise strips under the grip, half of them on each side. */
 export interface HandleSpot {
@@ -56,7 +79,7 @@ export interface HandleSpot {
 	midpoint: number;
 }
 
-export type Spot = TipSpot | HandleSpot;
+export type Spot = HoopSpot | HandleSpot;
 
 /** What a spot adds: grams, g·cm of weight × balance, and kg·cm² of swingweight. */
 export interface Addition {
@@ -65,21 +88,31 @@ export interface Addition {
 	swingweight: number;
 }
 
-export function addedBySpot(
-	racquet: Pick<Racquet, 'length' | 'hoop'>,
-	spot: Spot,
-	tape: Tape
-): Addition {
-	const { centreOfMass, spread } =
-		spot.zone === 'inside-hoop'
-			? tipStrip(insideOutline(racquet.length, racquet.hoop), spot.stripLength)
-			: straightStrip(spot.midpoint, spot.stripLength);
+function shapeOf(frame: Frame, spot: Spot): StripShape {
+	if (spot.zone === 'handle') return straightStrip(spot.midpoint, spot.stripLength);
+	const outline = insideOutline(frame.length, frame.hoop);
+	const midpoint = 'midpoint' in spot ? spot.midpoint : clockHeight(outline, spot.hour);
+	return hoopStrip(outline, midpoint, spot.stripLength);
+}
+
+export function addedBySpot(frame: Frame, spot: Spot, tape: Tape): Addition {
+	const { centreOfMass, spread } = shapeOf(frame, spot);
 	const weight = spot.stripCount * spot.stripLength * tape.weightPerCm;
 	return {
 		weight,
 		moment: weight * centreOfMass,
 		swingweight: (weight / 1000) * ((centreOfMass - SWINGWEIGHT_AXIS) ** 2 + spread)
 	};
+}
+
+/** A spot as calculators that work in point weights would give it. */
+export function pointWeight(
+	frame: Frame,
+	spot: Spot,
+	tape: Tape
+): { weight: number; centreOfMass: number } {
+	const { weight, moment } = addedBySpot(frame, spot, tape);
+	return { weight, centreOfMass: moment / weight };
 }
 
 export function addToSpecs(specs: ChangeableSpecs, additions: Addition[]): ChangeableSpecs {

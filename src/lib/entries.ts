@@ -3,7 +3,6 @@ import type { Racquet, ChangeableSpecs } from './specs-calculator';
 /** The form's fields, with the range each entry must fall in to make sense as a racquet. */
 export const FIELDS = {
 	length: { min: 48, max: 74 },
-	// These hoops are always big enough for the longest tip strip to end well above 4 and 8 o'clock.
 	hoopLength: { min: 25, max: 42 },
 	hoopWidth: { min: 18, max: 35 },
 	currentWeight: { min: 100, max: 500 },

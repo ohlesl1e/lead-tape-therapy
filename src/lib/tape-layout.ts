@@ -1,5 +1,6 @@
 import { CUT_LENGTH_STEP, HANDLE, MAX_HOOP_STRIP_LENGTH, MIDPOINT_STEP } from './assumptions';
-import type { HandleSpot, TipSpot } from './specs-calculator';
+import { clockHeight, insideOutline, longestPairStrip, type Hour } from './hoop-geometry';
+import type { Frame, HandleSpot, HoopSpot } from './specs-calculator';
 
 /** Every multiple of step from low to high, without accumulating rounding errors. */
 function multiples(step: number, low: number, high: number): number[] {
@@ -11,12 +12,31 @@ function multiples(step: number, low: number, high: number): number[] {
 	return values;
 }
 
-/** Every tip spot that can be cut with a ruler: one strip in one row, centred on 12 o'clock. */
-export function buildableTipSpots(): TipSpot[] {
-	return multiples(CUT_LENGTH_STEP, CUT_LENGTH_STEP, MAX_HOOP_STRIP_LENGTH).map((stripLength) => ({
+function roundTo(step: number, value: number): number {
+	const perUnit = Math.round(1 / step);
+	return Math.round(value * perUnit) / perUnit;
+}
+
+/** Every spot at a clock position inside the hoop that can be cut and placed with a ruler. */
+export function buildableHoopSpots(frame: Frame, hour: Hour): HoopSpot[] {
+	const lengthsUpTo = (longest: number) => multiples(CUT_LENGTH_STEP, CUT_LENGTH_STEP, longest);
+	if (hour === 12 || hour === 6) {
+		return lengthsUpTo(MAX_HOOP_STRIP_LENGTH).map((stripLength) => ({
+			zone: 'inside-hoop',
+			hour,
+			stripCount: 1,
+			stripLength
+		}));
+	}
+	const outline = insideOutline(frame.length, frame.hoop);
+	const midpoint = roundTo(MIDPOINT_STEP, clockHeight(outline, hour));
+	const longest = Math.min(MAX_HOOP_STRIP_LENGTH, longestPairStrip(outline, midpoint));
+	return lengthsUpTo(longest).map((stripLength) => ({
 		zone: 'inside-hoop',
-		stripCount: 1,
-		stripLength
+		hour,
+		stripCount: 2,
+		stripLength,
+		midpoint
 	}));
 }
 

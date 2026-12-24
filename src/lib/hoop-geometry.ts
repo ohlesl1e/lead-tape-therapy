@@ -38,30 +38,72 @@ export function straightStrip(midpoint: number, length: number): StripShape {
 	return { centreOfMass: midpoint, spread: length ** 2 / 12 };
 }
 
-/** A strip following the outline with its midpoint at the tip. */
-export function tipStrip(outline: Outline, length: number): StripShape {
-	const { tipHeight, halfLength, halfWidth } = outline;
-	// Depth below the tip at an angle, where the angle is the ellipse's parameter, zero at the tip.
-	const depth = (angle: number) => halfLength * (1 - Math.cos(angle));
-	const anglePerCm = (angle: number) =>
-		1 / Math.hypot(halfWidth * Math.cos(angle), halfLength * Math.sin(angle));
+/**
+ * A clock position on the hoop, seen face on, by its hour on the right-hand side. 2, 3 and 4 stand
+ * for mirrored pairs, with 10, 9 and 8 on the left.
+ */
+export type Hour = 12 | 2 | 3 | 4 | 6;
 
-	// Both halves mirror each other, so walk one half in equal steps along the curve, each
-	// carrying the same weight. The second-order (midpoint) step finds the middle of each piece.
+/** The height at which the outline lies in the direction of an hour from the hoop's centre. */
+export function clockHeight(outline: Outline, hour: Hour): number {
+	const { tipHeight, halfLength, halfWidth } = outline;
+	const direction = (hour / 12) * 2 * Math.PI;
+	const up = Math.cos(direction);
+	const across = Math.sin(direction);
+	return tipHeight - halfLength + up / Math.hypot(up / halfLength, across / halfWidth);
+}
+
+// Below, an angle is the ellipse's parameter: zero at the tip and half a turn at 6 o'clock.
+
+function angleAt({ tipHeight, halfLength }: Outline, height: number): number {
+	const up = (height - tipHeight + halfLength) / halfLength;
+	return Math.acos(Math.min(1, Math.max(-1, up)));
+}
+
+/** Distance along the curve per unit of angle. */
+function curveSpeed({ halfLength, halfWidth }: Outline, angle: number): number {
+	return Math.hypot(halfWidth * Math.cos(angle), halfLength * Math.sin(angle));
+}
+
+/** A strip following the outline, given the height of its midpoint. */
+export function hoopStrip(outline: Outline, midpoint: number, length: number): StripShape {
+	const { tipHeight, halfLength } = outline;
+	const depth = (angle: number) => halfLength * (1 - Math.cos(angle));
+
+	// Walk from the midpoint to each end in equal steps along the curve, each carrying the same
+	// weight. The second-order (midpoint) step finds the middle of each piece.
 	const pieces = 1000;
 	const piece = length / 2 / pieces;
-	let angle = 0;
 	let depthSum = 0;
 	let depthSquaredSum = 0;
-	for (let i = 0; i < pieces; i++) {
-		const middle = angle + anglePerCm(angle) * (piece / 2);
-		depthSum += depth(middle);
-		depthSquaredSum += depth(middle) ** 2;
-		angle += anglePerCm(middle) * piece;
+	for (const step of [-piece, piece]) {
+		let angle = angleAt(outline, midpoint);
+		for (let i = 0; i < pieces; i++) {
+			const middle = angle + step / 2 / curveSpeed(outline, angle);
+			depthSum += depth(middle);
+			depthSquaredSum += depth(middle) ** 2;
+			angle += step / curveSpeed(outline, middle);
+		}
 	}
-	const meanDepth = depthSum / pieces;
+	const meanDepth = depthSum / (2 * pieces);
 	return {
 		centreOfMass: tipHeight - meanDepth,
-		spread: depthSquaredSum / pieces - meanDepth ** 2
+		spread: depthSquaredSum / (2 * pieces) - meanDepth ** 2
 	};
+}
+
+/**
+ * The longest strip with its midpoint at a height on one side of the hoop that doesn't cross the
+ * centreline, at 12 or 6 o'clock, into the other strip of its pair.
+ */
+export function longestPairStrip(outline: Outline, midpoint: number): number {
+	const angle = angleAt(outline, midpoint);
+	const distance = (from: number, to: number) => {
+		const pieces = 1000;
+		const piece = (to - from) / pieces;
+		let sum = 0;
+		for (let i = 0; i < pieces; i++) sum += curveSpeed(outline, from + (i + 0.5) * piece) * piece;
+		return sum;
+	};
+	return 2 * Math.min(distance(0, angle), distance(angle, Math.PI));
 }
