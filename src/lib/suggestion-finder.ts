@@ -2,6 +2,7 @@ import { MATCH_TOLERANCE } from './assumptions';
 import {
 	addedBySpot,
 	addToSpecs,
+	swingweightLimits,
 	type Addition,
 	type Racquet,
 	type ChangeableSpecs,
@@ -12,6 +13,16 @@ import { buildableHandleSpots, buildableTipSpots } from './tape-layout';
 
 export type SpecName = keyof ChangeableSpecs;
 
+/** Why a target can't be matched. All but the last are out of reach of any tape, anywhere. */
+export type Reach =
+	/** The target weight and balance bring at least this much swingweight with them. */
+	| { kind: 'too-little-swingweight'; least: number }
+	/** The target weight and balance allow at most this much swingweight. */
+	| { kind: 'too-much-swingweight'; most: number }
+	/** The weight to add couldn't move the balance that far from anywhere on the racquet. */
+	| { kind: 'balance-too-far' }
+	| { kind: 'beyond-this-layout' };
+
 export type Outcome =
 	| {
 			kind: 'suggestion';
@@ -20,10 +31,12 @@ export type Outcome =
 			specs: ChangeableSpecs;
 			/** The specs outside tolerance. Empty for a match. */
 			misses: SpecName[];
+			/** Only for a near miss. */
+			reach?: Reach;
 	  }
 	| { kind: 'target-lighter' }
 	| { kind: 'already-matches' }
-	| { kind: 'tape-cannot-help'; misses: SpecName[] };
+	| { kind: 'tape-cannot-help'; misses: SpecName[]; reach: Reach };
 
 /**
  * Finds the best set of strips by trying every buildable tip and handle spot, alone and together.
@@ -51,8 +64,55 @@ export function findSuggestion(racquet: Racquet, target: ChangeableSpecs, tape: 
 	const { tip, handle, specs } = best!;
 	const spots = [...tip.spots, ...handle.spots];
 	const misses = missedSpecs(specs, target);
-	if (spots.length > 0) return { kind: 'suggestion', spots, specs, misses };
-	return misses.length === 0 ? { kind: 'already-matches' } : { kind: 'tape-cannot-help', misses };
+	if (misses.length === 0) {
+		return spots.length > 0
+			? { kind: 'suggestion', spots, specs, misses }
+			: { kind: 'already-matches' };
+	}
+	const reach = reachOf(racquet, target);
+	return spots.length > 0
+		? { kind: 'suggestion', spots, specs, misses, reach }
+		: { kind: 'tape-cannot-help', misses, reach };
+}
+
+function reachOf(racquet: Racquet, target: ChangeableSpecs): Reach {
+	const { specs, length } = racquet;
+	const limitsAt = (weight: number, balance: number) => {
+		const limits = swingweightLimits(length, {
+			weight: weight - specs.weight,
+			moment: weight * balance - specs.weight * specs.balance
+		});
+		return (
+			limits && {
+				least: specs.swingweight + limits.least,
+				most: specs.swingweight + limits.most
+			}
+		);
+	};
+
+	// The target only has to be met within tolerance, so look across everything that would count.
+	const steps = 40;
+	for (let i = -steps; i <= steps; i++) {
+		for (let j = -steps; j <= steps; j++) {
+			const limits = limitsAt(
+				target.weight + (i / steps) * MATCH_TOLERANCE.weight,
+				target.balance + (j / steps) * MATCH_TOLERANCE.balance
+			);
+			if (
+				limits &&
+				limits.least <= target.swingweight + MATCH_TOLERANCE.swingweight &&
+				limits.most >= target.swingweight - MATCH_TOLERANCE.swingweight
+			) {
+				return { kind: 'beyond-this-layout' };
+			}
+		}
+	}
+
+	const limits = limitsAt(target.weight, target.balance);
+	if (!limits) return { kind: 'balance-too-far' };
+	return target.swingweight < limits.least
+		? { kind: 'too-little-swingweight', least: limits.least }
+		: { kind: 'too-much-swingweight', most: limits.most };
 }
 
 interface Candidate {

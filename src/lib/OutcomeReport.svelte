@@ -17,6 +17,7 @@
 	];
 	const resulting = $derived(outcome.kind === 'suggestion' ? outcome.specs : current);
 	const misses = $derived('misses' in outcome ? outcome.misses : []);
+	const reach = $derived('reach' in outcome ? outcome.reach : undefined);
 	const missList = $derived(new Intl.ListFormat('en').format(misses));
 
 	function difference(name: SpecName, decimals: number): string {
@@ -32,6 +33,30 @@
 	}
 </script>
 
+{#snippet reason()}
+	{#if reach}
+		<p>
+			{#if reach.kind === 'beyond-this-layout'}
+				<strong>This version can't build it.</strong> The target needs more tape, or tape in other
+				places, than a tip strip and handle strips.
+			{:else}
+				<strong>No tape can reach this target.</strong>
+				{#if reach.kind === 'too-little-swingweight'}
+					At {target.weight} g and {target.balance} cm, swingweight would be at least
+					{reach.least.toFixed(1)}, wherever the tape went.
+				{:else if reach.kind === 'too-much-swingweight'}
+					At {target.weight} g and {target.balance} cm, swingweight would be at most
+					{reach.most.toFixed(1)}, wherever the tape went.
+				{:else}
+					The weight you want to add can't move the balance that far, wherever the tape went.
+				{/if}
+				Check that all the current and target specs were measured the same way, such as with both
+				racquets strung or both unstrung.
+			{/if}
+		</p>
+	{/if}
+{/snippet}
+
 {#if outcome.kind === 'target-lighter'}
 	<p>
 		Your target weight is lighter than the racquet is now. Tape can only add weight, so there is
@@ -45,6 +70,7 @@
 			A tip strip and handle strips can't bring this racquet any closer to your target. Without
 			tape, it misses on {missList}.
 		</p>
+		{@render reason()}
 	{:else}
 		{#if misses.length === 0}
 			<p>This matches your target.</p>
@@ -53,6 +79,7 @@
 				<strong>Near miss.</strong> A tip strip and handle strips can't match this target. This is the
 				closest they get, and it misses on {missList}.
 			</p>
+			{@render reason()}
 		{/if}
 		<p>Use 1/4 inch wide lead tape. Fold each strip in half to find its midpoint.</p>
 		<ul>

@@ -78,6 +78,46 @@ describe('a target out of reach on every spec', () => {
 	});
 });
 
+describe('why a target is out of reach', () => {
+	const lighter: Racquet = {
+		length: 68.58,
+		hoop: { length: 34.5, width: 27 },
+		specs: { weight: 300, balance: 31, swingweight: 290 }
+	};
+	const reachOf = (target: ChangeableSpecs) => {
+		const outcome = findSuggestion(lighter, target, tape);
+		return 'reach' in outcome ? outcome.reach : undefined;
+	};
+
+	test('no tape anywhere gives so little swingweight for that weight and balance', () => {
+		// 20 g has to average 55 cm above the butt. All of it at 55 cm adds 0.02 × 45² = 40.5, and any
+		// other arrangement adds more.
+		const reach = reachOf({ weight: 320, balance: 32.5, swingweight: 314 });
+		expect(reach).toEqual({ kind: 'too-little-swingweight', least: expect.closeTo(330.5, 6) });
+	});
+
+	test('no tape anywhere gives so much swingweight for that weight and balance', () => {
+		// The most comes from splitting the 20 g between the butt and the very end of the racquet:
+		// 16.0397 g at 68.58 cm and 3.9603 g at 0 cm add 55.0425 + 0.3960.
+		const reach = reachOf({ weight: 320, balance: 32.5, swingweight: 360 });
+		expect(reach).toEqual({ kind: 'too-much-swingweight', most: expect.closeTo(345.439, 2) });
+	});
+
+	test('the added weight could not move the balance that far from anywhere', () => {
+		// 5 g would have to sit 153.5 cm above the butt.
+		const reach = reachOf({ weight: 305, balance: 33, swingweight: 300 });
+		expect(reach).toEqual({ kind: 'balance-too-far' });
+	});
+
+	test.each([
+		{ weight: 320, balance: 32.5, swingweight: 331 },
+		// Exactly, this needs 317.4, but tape around 46 cm comes within tolerance of all three.
+		{ weight: 320, balance: 32, swingweight: 314 }
+	])('tape somewhere could do it, but not in this layout: %o', (target) => {
+		expect(reachOf(target)).toEqual({ kind: 'beyond-this-layout' });
+	});
+});
+
 describe('no tape to suggest', () => {
 	test('a target lighter than the racquet is rejected', () => {
 		const target = { weight: 299.5, balance: 32, swingweight: 300 };
@@ -92,7 +132,8 @@ describe('no tape to suggest', () => {
 		const target = { weight: 300, balance: 32, swingweight: 280 };
 		expect(findSuggestion(racquet, target, tape)).toEqual({
 			kind: 'tape-cannot-help',
-			misses: ['swingweight']
+			misses: ['swingweight'],
+			reach: { kind: 'too-little-swingweight', least: 300 }
 		});
 	});
 });

@@ -19,7 +19,10 @@ import { insideOutline, straightStrip, tipStrip, type Hoop } from './hoop-geomet
 
 const SWINGWEIGHT_AXIS = 10;
 
-/** The specs tape can change, so not length. Weight in g, balance in cm from the butt, swingweight in kg·cm². */
+/**
+ * The specs tape can change, so not length.
+ * Weight in g, balance in cm from the butt, swingweight in kg·cm².
+ */
 export interface ChangeableSpecs {
 	weight: number;
 	balance: number;
@@ -95,4 +98,26 @@ export function resultingSpecs(racquet: Racquet, spots: Spot[], tape: Tape): Cha
 		racquet.specs,
 		spots.map((spot) => addedBySpot(racquet, spot, tape))
 	);
+}
+
+/**
+ * The least and most swingweight that a weight (g) and moment (g·cm) of tape could add, wherever it
+ * went between the butt and the end of the racquet. Undefined if nowhere gives that moment.
+ *
+ * Swingweight grows with the square of the distance from the axis, so for a given average height it
+ * is least with all the tape at that height, and most with it split between the two ends.
+ */
+export function swingweightLimits(
+	length: number,
+	{ weight, moment }: Pick<Addition, 'weight' | 'moment'>
+): { least: number; most: number } | undefined {
+	if (weight === 0 && moment === 0) return { least: 0, most: 0 };
+	const height = moment / weight;
+	if (!(weight > 0 && height >= 0 && height <= length)) return undefined;
+	const atButt = SWINGWEIGHT_AXIS ** 2;
+	const atEnd = (length - SWINGWEIGHT_AXIS) ** 2;
+	return {
+		least: (weight / 1000) * (height - SWINGWEIGHT_AXIS) ** 2,
+		most: (weight / 1000) * (atButt + (height / length) * (atEnd - atButt))
+	};
 }
