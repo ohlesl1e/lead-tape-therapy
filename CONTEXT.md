@@ -46,7 +46,7 @@ One position on the racquet where tape goes, together with its mirror image on t
 _Avoid_: Point, location, placement
 
 **Hoop position**:
-A place on the hoop for a spot: the tip, 10 and 2, 3 and 9, 4 and 8, or 6 o'clock. Tape at the tip goes inside the hoop or under the bumper guard.
+A place on the hoop for a spot: the tip, 10 and 2, 3 and 9, 4 and 8, or 6 o'clock. A pair can sit up to halfway to the next position. Tape at the tip goes inside the hoop or under the bumper guard.
 
 **Combination**:
 The one to three hoop positions a suggestion uses together. Suggestions are compared by combination, with one card for the best of each. Those with tape at 4 and 8 or 6 o'clock come after the others. Handle strips and a fill are not part of it, but still count towards the three spots.

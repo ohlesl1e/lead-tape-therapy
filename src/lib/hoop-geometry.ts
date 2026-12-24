@@ -49,8 +49,8 @@ export function straightStrip(midpoint: number, length: number): StripShape {
  */
 export type Hour = 12 | 2 | 3 | 4 | 6;
 
-/** The height at which the outline lies in the direction of an hour from the hoop's centre. */
-export function clockHeight(outline: Outline, hour: Hour): number {
+/** The height at which the outline lies in the direction of an hour, or part of one, from its centre. */
+export function clockHeight(outline: Outline, hour: number): number {
 	const { tipHeight, halfLength, halfWidth } = outline;
 	const direction = (hour / 12) * 2 * Math.PI;
 	const up = Math.cos(direction);
@@ -132,7 +132,7 @@ export function longestCentredStrip(outline: Outline): number {
 	return 2 * curveLength(outline, 0, angleAt(outline, clockHeight(outline, 2)));
 }
 
-/** The distance along the curve between two heights on the same side of the hoop. */
-export function distanceAlong(outline: Outline, higher: number, lower: number): number {
-	return curveLength(outline, angleAt(outline, higher), angleAt(outline, lower));
+/** The distance along the curve from the tip down to a height, on one side of the hoop. */
+export function distanceFromTip(outline: Outline, height: number): number {
+	return curveLength(outline, 0, angleAt(outline, height));
 }

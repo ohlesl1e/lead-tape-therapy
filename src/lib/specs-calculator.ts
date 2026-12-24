@@ -26,7 +26,8 @@ import {
 	type StripShape
 } from './hoop-geometry';
 
-const SWINGWEIGHT_AXIS = 10;
+/** Height in cm above the butt of the axis that swingweight is measured about. */
+export const SWINGWEIGHT_AXIS = 10;
 
 /**
  * The specs tape can change, so not length.

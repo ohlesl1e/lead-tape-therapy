@@ -10,6 +10,7 @@
 	const tape: Tape = { weightPerCm: PRESET_TAPE_WEIGHT_PER_CM };
 
 	let ready = $state(false);
+	let searching = $state(false);
 	let errors: FieldErrors = $state({});
 	let report:
 		| { outcome: Outcome; racquet: Racquet; target: ChangeableSpecs; allowed: AllowedZones }
@@ -33,10 +34,17 @@
 			form.querySelector<HTMLInputElement>('[aria-invalid]')?.focus();
 			return;
 		}
+		if (searching) return;
 		const { racquet, target } = entries;
 		errors = {};
+		// A search can block the page for a second or two, so let it show that first.
+		report = undefined;
+		searching = true;
+		await tick();
+		await new Promise((resolve) => setTimeout(resolve, 20));
 		const allowed = { buttCap: data.has('buttCap') };
 		report = { outcome: findSuggestions(racquet, target, tape, allowed), racquet, target, allowed };
+		searching = false;
 		await tick();
 		reportHeading?.focus();
 	}
@@ -99,6 +107,7 @@
 		</fieldset>
 		<button disabled={!ready}>Suggest tape</button>
 	</form>
+	<p role="status">{searching ? 'Working out suggestions…' : ''}</p>
 
 	{#if report}
 		<section aria-labelledby="report-heading">

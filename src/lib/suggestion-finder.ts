@@ -1,10 +1,15 @@
-import { MATCH_TOLERANCE, MIN_COMBINED_STRIP_LENGTH } from './assumptions';
+import {
+	COMBINED_PAIRS_STEP,
+	MATCH_TOLERANCE,
+	MIN_COMBINED_STRIP_LENGTH
+} from './assumptions';
 import type { Hour } from './hoop-geometry';
 import {
 	addedBySpot,
 	addToSpecs,
 	resultingSpecs,
 	stripsToCut,
+	SWINGWEIGHT_AXIS,
 	swingweightLimits,
 	type Addition,
 	type Racquet,
@@ -18,7 +23,8 @@ import {
 	buildableFills,
 	buildableHandleSpots,
 	buildableInsideHoopSpots,
-	distanceBetween
+	heightAboveClock,
+	midpointFromTip
 } from './tape-layout';
 
 export type SpecName = keyof ChangeableSpecs;
@@ -109,8 +115,7 @@ export function findSuggestions(
 	const currentMisses = missedSpecs(racquet.specs, target);
 	if (currentMisses.length === 0) return { kind: 'already-matches' };
 
-	const candidatesFrom = (spots: Spot[]): Candidate[] =>
-		spots.map((spot) => candidateFrom(racquet, spot, tape));
+	const candidatesFrom = candidateMaker(racquet, target, tape);
 	const handles = candidatesFrom(buildableHandleSpots());
 	const fills = allowed.buttCap ? candidatesFrom(buildableFills()) : [];
 	const handleOrNot = grouped([NOTHING, ...handles]);
@@ -125,12 +130,17 @@ export function findSuggestions(
 					: buildableInsideHoopSpots(racquet, position);
 			const candidates = candidatesFrom(spots);
 			const combinable = candidates.filter((_, i) => spots[i].layers[0] >= MIN_COMBINED_STRIP_LENGTH);
+			const withPairs = combinable.filter(({ spot, shift }) => {
+				if (!spot || !('layers' in spot)) return false;
+				const isOnStep = (value: number) => value % COMBINED_PAIRS_STEP === 0;
+				return isOnStep(spot.layers[0]) && (shift === 0 || ('midpoint' in spot && isOnStep(spot.midpoint)));
+			});
 			return [
 				position,
 				{
-					sample: spots[0],
 					alone: grouped(candidates),
-					combined: combinable.length > 0 ? grouped(combinable) : undefined
+					combined: combinable.length > 0 ? grouped(combinable) : undefined,
+					withPairs: withPairs.length > 0 ? grouped(withPairs) : undefined
 				}
 			];
 		})
@@ -139,22 +149,13 @@ export function findSuggestions(
 	const partsOf = (combination: HoopPosition[]): Group[] | undefined => {
 		const used = combination.map((position) => hoopSpots.get(position)!);
 		if (used.length === 1) return [used[0].alone, handleOrNot, fillOrNot];
-		const hoop = used.flatMap(({ combined }) => combined ?? []);
+		const pairs = combination.filter((position) => position === 2 || position === 3 || position === 4);
+		const hoop = used.flatMap(
+			({ combined, withPairs }) => (pairs.length > 1 ? withPairs : combined) ?? []
+		);
 		if (hoop.length < used.length) return undefined;
 		return hoop.length < MAX_SPOTS ? [...hoop, oneOffHoop] : hoop;
 	};
-	/** How much room there is for tape between each two neighbours inside the hoop. */
-	const gapsIn = (combination: HoopPosition[]): Gap[] => {
-		const inside = combination.flatMap((position, part) => {
-			const { sample } = hoopSpots.get(position)!;
-			return sample.zone === 'inside-hoop' ? [{ part, sample }] : [];
-		});
-		return inside.slice(1).map((next, i) => ({
-			parts: [inside[i].part, next.part],
-			room: distanceBetween(racquet, inside[i].sample, next.sample)
-		}));
-	};
-
 	const withoutHoopTape = bestOf(racquet.specs, target, [handleOrNot, fillOrNot])!;
 	const cards: Card[] = [];
 	if (withoutHoopTape.spots.length > 0) cards.push({ ...withoutHoopTape, combination: [] });
@@ -163,9 +164,11 @@ export function findSuggestions(
 		if (!parts) continue;
 		const limit = searchLimit(combination, cards);
 		if (limit === 'cannot-be-shown') continue;
-		const found = bestOf(racquet.specs, target, parts, gapsIn(combination), limit.toBeat);
-		// Leave out combinations where tape on the hoop only takes the racquet further from the target.
-		if (!found || compareRanks(missOf(found.rank), missOf(withoutHoopTape.rank)) > 0) continue;
+		const found = bestOf(racquet.specs, target, parts, limit.toBeat);
+		// Leave out near misses where tape on the hoop brings the racquet no closer to the target.
+		if (!found) continue;
+		const gain = compareRanks(missOf(withoutHoopTape.rank), missOf(found.rank));
+		if (gain < 0 || (gain === 0 && !matches(found))) continue;
 		cards.push({ ...found, combination });
 		cards.sort(compareCards);
 	}
@@ -257,41 +260,96 @@ interface Effort {
 	/** How many layers the tallest stack has. A fill has none. */
 	layerCount: number;
 	stripCount: number;
+	/** How far spots are from their exact clock positions, added up, in cm. */
+	shift: number;
 }
 
 /** A spot to try, or none, and what it adds. */
 interface Candidate extends Effort {
 	spot?: Spot;
 	addition: Addition;
-	/** How far tape inside the hoop runs along it from its midpoint. */
-	reach: number;
+	/** How scattered it is around each of the heights that are checked. */
+	scatter: number[];
+	/** The stretch it covers inside the hoop, if any, to keep tape from overlapping. */
+	stretch?: Stretch;
+}
+
+/** Where tape starts and ends on one side of the hoop, in cm along the curve from the tip. */
+interface Stretch {
+	start: number;
+	end: number;
 }
 
 const NOTHING: Candidate = {
 	addition: { weight: 0, moment: 0, swingweight: 0 },
-	reach: 0,
+	scatter: [],
 	spotCount: 0,
 	layerCount: 0,
-	stripCount: 0
+	stripCount: 0,
+	shift: 0
 };
 
-function candidateFrom(racquet: Racquet, spot: Spot, tape: Tape): Candidate {
-	const layers = stripsToCut(spot);
-	return {
-		spot,
-		addition: addedBySpot(racquet, spot, tape),
-		reach: spot.zone === 'inside-hoop' ? spot.layers[0] / 2 : 0,
-		spotCount: 1,
-		layerCount: layers.length,
-		stripCount: layers.reduce((total, { count }) => total + count, 0)
+/** Makes candidates, measuring each length at each place on the hoop only once. */
+function candidateMaker(
+	racquet: Racquet,
+	target: ChangeableSpecs,
+	tape: Tape
+): (spots: Spot[]) => Candidate[] {
+	const measured = new Map<string, Addition>();
+	const additionOfLayer = (spot: HoopSpot, length: number): Addition => {
+		const height = 'midpoint' in spot ? spot.midpoint : spot.hour;
+		const key = `${spot.zone} ${spot.hour} ${height} ${length}`;
+		const known = measured.get(key);
+		if (known) return known;
+		const addition = addedBySpot(racquet, { ...spot, layers: [length] }, tape);
+		measured.set(key, addition);
+		return addition;
 	};
+	const additionOf = (spot: Spot): Addition => {
+		if (!('layers' in spot)) return addedBySpot(racquet, spot, tape);
+		const total: Addition = { weight: 0, moment: 0, swingweight: 0 };
+		for (const length of spot.layers) {
+			const layer = additionOfLayer(spot, length);
+			total.weight += layer.weight;
+			total.moment += layer.moment;
+			total.swingweight += layer.swingweight;
+		}
+		return total;
+	};
+	const heights = scatterHeights(racquet.specs, target);
+	const midpoints = new Map<string, number>();
+	const stretchOf = (spot: Spot): Stretch | undefined => {
+		if (spot.zone !== 'inside-hoop') return undefined;
+		const key = 'midpoint' in spot ? `${spot.midpoint} cm` : `${spot.hour} o'clock`;
+		const midpoint = midpoints.get(key) ?? midpointFromTip(racquet, spot);
+		midpoints.set(key, midpoint);
+		return { start: midpoint - spot.layers[0] / 2, end: midpoint + spot.layers[0] / 2 };
+	};
+	return (spots) =>
+		spots.map((spot) => {
+			const layers = stripsToCut(spot);
+			const addition = additionOf(spot);
+			return {
+				spot,
+				addition,
+				scatter: heights.map((height) => scatterOf(addition, height)),
+				stretch: stretchOf(spot),
+				spotCount: 1,
+				layerCount: layers.length,
+				stripCount: layers.reduce((total, { count }) => total + count, 0),
+				shift: 'layers' in spot ? Math.abs(heightAboveClock(racquet, spot)) : 0
+			};
+		});
 }
 
 /** Candidates with the range of what they add, and the least of the rest, to rule all out at once. */
 interface Group extends Effort {
 	least: Addition;
 	most: Addition;
-	reach: number;
+	/** The least around each height. Empty for nothing at all. */
+	scatter: number[];
+	/** The latest start and earliest end of any, so those that leave the most room. */
+	stretch?: Stretch;
 	/** Two smaller groups, or the only candidate. */
 	members: { halves: [Group, Group] } | { candidate: Candidate };
 }
@@ -300,9 +358,10 @@ interface Group extends Effort {
 function grouped(candidates: Candidate[]): Group {
 	if (candidates.length === 1) {
 		const [candidate] = candidates;
-		const { addition, reach, spotCount, layerCount, stripCount } = candidate;
+		const { addition, scatter, stretch, spotCount, layerCount, stripCount, shift } = candidate;
 		const members = { candidate };
-		return { least: addition, most: addition, reach, spotCount, layerCount, stripCount, members };
+		const effort = { spotCount, layerCount, stripCount, shift };
+		return { least: addition, most: addition, scatter, stretch, ...effort, members };
 	}
 	const half = Math.ceil(candidates.length / 2);
 	const a = grouped(candidates.slice(0, half));
@@ -315,25 +374,116 @@ function grouped(candidates: Candidate[]): Group {
 	return {
 		least: extremes(Math.min, a.least, b.least),
 		most: extremes(Math.max, a.most, b.most),
-		reach: Math.min(a.reach, b.reach),
+		// Without tape or a fill there is no scatter.
+		scatter:
+			a.scatter.length && b.scatter.length
+				? a.scatter.map((value, i) => Math.min(value, b.scatter[i]))
+				: [],
+		stretch: a.stretch &&
+			b.stretch && {
+				start: Math.max(a.stretch.start, b.stretch.start),
+				end: Math.min(a.stretch.end, b.stretch.end)
+			},
 		spotCount: Math.min(a.spotCount, b.spotCount),
 		layerCount: Math.min(a.layerCount, b.layerCount),
 		stripCount: Math.min(a.stripCount, b.stripCount),
+		shift: Math.min(a.shift, b.shift),
 		members: { halves: [a, b] }
 	};
 }
 
-/** The room along the hoop between the midpoints of two parts of a suggestion. */
-interface Gap {
-	parts: [number, number];
-	room: number;
+/**
+ * The heights to check scatter around: the average that the added weight needs to reach the target,
+ * and a spread of others in case nothing does. More heights rule out more, but take longer to check.
+ */
+function scatterHeights(current: ChangeableSpecs, target: ChangeableSpecs): number[] {
+	const weight = Math.max(target.weight - current.weight, MATCH_TOLERANCE.weight);
+	const needed = (target.weight * target.balance - current.weight * current.balance) / weight;
+	return [Math.min(70, Math.max(SWINGWEIGHT_AXIS, needed)), 25, 35, 45, 50, 55, 60, 65];
+}
+
+/**
+ * How widely an addition is scattered around a height: its weight times the mean squared distance
+ * from there, in g·cm². It adds up over spots, and never cancels out.
+ */
+function scatterOf({ weight, moment, swingweight }: Addition, height: number): number {
+	const above = height - SWINGWEIGHT_AXIS;
+	return swingweight * 1000 - 2 * above * (moment - SWINGWEIGHT_AXIS * weight) + above ** 2 * weight;
+}
+
+/** How much scatter around a height still leaves balance and swingweight within tolerance. */
+interface ScatterLimit {
+	/** For no added weight, and the change for each gram. */
+	base: number;
+	perGram: number;
+	/** How much more is allowed for each tolerance the balance misses by, for each gram in total. */
+	perBalanceMiss: number;
+}
+
+function scatterLimits(current: ChangeableSpecs, target: ChangeableSpecs): ScatterLimit[] {
+	const balance = target.balance - MATCH_TOLERANCE.balance;
+	const swingweight = target.swingweight + MATCH_TOLERANCE.swingweight - current.swingweight;
+	const allowed = (weight: number, height: number) => {
+		const moment = (current.weight + weight) * balance - current.weight * current.balance;
+		return scatterOf({ weight, moment, swingweight }, height);
+	};
+	return scatterHeights(current, target).map((height) => ({
+		// The extra is for floating-point noise.
+		base: allowed(0, height) + 1e-3,
+		perGram: allowed(1, height) - allowed(0, height),
+		perBalanceMiss: 2 * MATCH_TOLERANCE.balance * (height - SWINGWEIGHT_AXIS)
+	}));
+}
+
+/**
+ * The least that balance and swingweight together can miss by, given how scattered tape is. For the
+ * balance to be high enough and the swingweight low enough, tape has to be bunched together. This
+ * rules out the right totals in the wrong places long before the range of each spec does.
+ */
+function missFromScatter(
+	current: ChangeableSpecs,
+	limits: ScatterLimit[],
+	parts: Group[],
+	leastWeight: number,
+	mostWeight: number
+): number {
+	let miss = 0;
+	for (let i = 0; i < limits.length; i++) {
+		const { base, perGram, perBalanceMiss } = limits[i];
+		let scatter = 0;
+		for (const part of parts) if (part.scatter.length > 0) scatter += part.scatter[i];
+		const allowed = base + perGram * (perGram > 0 ? mostWeight : leastWeight);
+		if (scatter <= allowed) continue;
+		const forBalance = (current.weight + mostWeight) * perBalanceMiss;
+		const forSwingweight = 1000 * MATCH_TOLERANCE.swingweight;
+		// The least total miss splits it between the two in proportion to what each allows.
+		miss = Math.max(miss, (scatter - allowed) / Math.hypot(forBalance, forSwingweight));
+	}
+	return miss;
+}
+
+/** Whether tape inside the hoop can go on without overlapping. Parts are in order from the tip. */
+function canFit(parts: Group[]): boolean {
+	let covered = -Infinity;
+	for (const { stretch } of parts) {
+		if (!stretch) continue;
+		if (stretch.start < covered) return false;
+		covered = stretch.end;
+	}
+	return true;
 }
 
 /** A rank that nothing made of one candidate from each group can beat. Exact for single ones. */
-function bestPossibleRank(current: ChangeableSpecs, target: ChangeableSpecs, parts: Group[]): number[] {
+function bestPossibleRank(
+	current: ChangeableSpecs,
+	target: ChangeableSpecs,
+	limits: ScatterLimit[],
+	parts: Group[],
+	toBeat?: number[]
+): number[] {
 	const least: Addition = { weight: 0, moment: 0, swingweight: 0 };
 	const most: Addition = { weight: 0, moment: 0, swingweight: 0 };
-	const effort: Effort = { spotCount: 0, layerCount: 0, stripCount: 0 };
+	const effort: Effort = { spotCount: 0, layerCount: 0, stripCount: 0, shift: 0 };
 	for (const part of parts) {
 		least.weight += part.least.weight;
 		least.moment += part.least.moment;
@@ -344,12 +494,13 @@ function bestPossibleRank(current: ChangeableSpecs, target: ChangeableSpecs, par
 		effort.spotCount += part.spotCount;
 		effort.layerCount = Math.max(effort.layerCount, part.layerCount);
 		effort.stripCount += part.stripCount;
+		effort.shift += part.shift;
 	}
 	const low = addToSpecs(current, [{ ...least, weight: most.weight }]);
 	const high = addToSpecs(current, [{ ...most, weight: least.weight }]);
 	const nearest = (name: SpecName, from: number, to: number) =>
 		Math.min(to, Math.max(from, target[name]));
-	return rankOf(
+	const rank = rankOf(
 		{
 			weight: nearest('weight', high.weight, low.weight),
 			balance: nearest('balance', low.balance, high.balance),
@@ -358,24 +509,36 @@ function bestPossibleRank(current: ChangeableSpecs, target: ChangeableSpecs, par
 		target,
 		effort
 	);
+	// The next check takes longer, so skip it if this is enough to rule them out.
+	if (toBeat && !isBetter(rank, toBeat)) return rank;
+	const miss = missFromScatter(current, limits, parts, least.weight, most.weight);
+	if (miss > rank[0]) rank[0] = inSteps(miss);
+	return rank;
 }
 
 /**
- * The best way to take one candidate from each group, without tape overlapping in any of the gaps.
+ * The best way to take one candidate from each group, without tape overlapping.
  * Undefined if nothing fits or beats the rank to beat.
  */
 function bestOf(
 	current: ChangeableSpecs,
 	target: ChangeableSpecs,
 	groups: Group[],
-	gaps: Gap[] = [],
 	toBeat?: number[]
 ): Found | undefined {
 	let best: Found | undefined;
 	let rankToBeat = toBeat;
-	const fits = (parts: Group[]) =>
-		gaps.every(({ parts: [a, b], room }) => parts[a].reach + parts[b].reach <= room);
+	const limits = scatterLimits(current, target);
 	const canWin = (rank: number[]) => !rankToBeat || isBetter(rank, rankToBeat);
+	/** Whether tape is too scattered to match balance and swingweight at a weight that would win. */
+	const isTooScattered = (parts: Group[]) => {
+		if (!rankToBeat || rankToBeat[0] > 0) return false;
+		const reach = (1 + rankToBeat[1]) * MATCH_TOLERANCE.weight;
+		const added = target.weight - current.weight;
+		const least = parts.reduce((total, part) => total + part.least.weight, 0);
+		const most = parts.reduce((total, part) => total + part.most.weight, 0);
+		return missFromScatter(current, limits, parts, Math.max(least, added - reach), Math.min(most, added + reach)) > 0;
+	};
 
 	const search = (parts: Group[], limit: number[]) => {
 		const widest = widestOf(parts, target);
@@ -393,13 +556,14 @@ function bestOf(
 		if (!('halves' in members)) return;
 		const options = members.halves
 			.map((half) => parts.with(widest, half))
-			.filter(fits)
-			.map((option) => ({ option, limit: bestPossibleRank(current, target, option) }))
+			.filter(canFit)
+			.map((option) => ({ option, limit: bestPossibleRank(current, target, limits, option, rankToBeat) }))
+			.filter(({ option, limit }) => canWin(limit) && !isTooScattered(option))
 			.sort((a, b) => compareRanks(a.limit, b.limit));
-		for (const { option, limit } of options) if (canWin(limit)) search(option, limit);
+		for (const { option, limit } of options) if (canWin(limit) && !isTooScattered(option)) search(option, limit);
 	};
-	const limit = bestPossibleRank(current, target, groups);
-	if (fits(groups) && canWin(limit)) search(groups, limit);
+	const limit = bestPossibleRank(current, target, limits, groups);
+	if (canFit(groups) && canWin(limit)) search(groups, limit);
 	return best;
 }
 
@@ -484,29 +648,40 @@ function balanceAndSwingweightMiss(specs: ChangeableSpecs, target: ChangeableSpe
 
 /**
  * Lower is better, earlier entries first: how far swingweight and balance miss, then how
- * far weight misses, then fewer spots, then fewer layers, then fewer strips to cut, then closeness
- * within tolerance.
+ * far weight misses, then fewer spots, then fewer layers, then fewer strips to cut, then nearer
+ * the exact clock positions, then closeness within tolerance.
  */
 function rankOf(
 	specs: ChangeableSpecs,
 	target: ChangeableSpecs,
-	{ spotCount, layerCount, stripCount }: Effort
+	{ spotCount, layerCount, stripCount, shift }: Effort
 ): number[] {
 	const weight = distance(specs, target, 'weight');
 	const balance = distance(specs, target, 'balance');
 	const swingweight = distance(specs, target, 'swingweight');
 	return [
-		withoutNoise(balanceAndSwingweightMiss(specs, target)),
-		withoutNoise(beyond(weight)),
+		inSteps(balanceAndSwingweightMiss(specs, target)),
+		inSteps(beyond(weight)),
 		spotCount,
 		layerCount,
 		stripCount,
+		withoutNoise(shift),
 		Math.hypot(balance, swingweight, weight)
 	];
 }
 
-/** Keeps floating-point noise from deciding between misses that are really equal. */
-const withoutNoise = (miss: number) => Math.round(miss * 1e9) / 1e9;
+/** Keeps floating-point noise from deciding between values that are really equal. */
+const withoutNoise = (value: number) => Math.round(value * 1e9) / 1e9;
+
+/**
+ * Misses are compared in steps of a tenth of a tolerance, such as 0.1 g, or of about a tenth of the
+ * miss once that is more. So the simpler of two near misses wins unless the other is noticeably
+ * closer. Only a match counts as no miss at all.
+ */
+function inSteps(miss: number): number {
+	if (miss <= 1) return Math.ceil(withoutNoise(miss * 10)) / 10;
+	return 1.1 ** Math.ceil(withoutNoise(Math.log(miss) / Math.log(1.1)));
+}
 
 /** The part of a rank that says how far the specs miss: all zeros for a match. */
 const missOf = (rank: number[]) => rank.slice(0, 2);

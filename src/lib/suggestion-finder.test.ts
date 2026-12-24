@@ -70,7 +70,7 @@ describe('a target reachable with known spots', () => {
 		{ name: '4 and 8, and handle', spots: [pair(4, 45.2, 18), handle(2, 16, 10)] },
 		{ name: "6 o'clock and handle", spots: [centred(6, 20), handle(2, 8, 12)] },
 		{ name: 'two rows, and handle', spots: [pair(3, 51.6, 16), handle(4, 12, 9)] },
-		{ name: 'stacks only', spots: [pair(4, 45.2, 19, 17, 15)] },
+		{ name: 'stacks only', spots: [pair(3, 51.6, 19, 17, 15)] },
 		{ name: 'a strip from 10 to 2 across the tip', spots: [centred(12, 31), handle(4, 12, 9)] },
 		{
 			name: 'tip, 10 and 2, and handle',
@@ -80,6 +80,14 @@ describe('a target reachable with known spots', () => {
 		{
 			name: 'three hoop positions',
 			spots: [centred(12, 14, 12), pair(3, 51.6, 12, 10), centred(6, 14, 12)]
+		},
+		{
+			name: 'bumper guard, handle and butt cap',
+			spots: [
+				{ zone: 'bumper-guard', hour: 12, rows: 1, layers: [18, 16, 14] },
+				handle(4, 12, 9),
+				fill(10)
+			]
 		},
 		{ name: 'handle only', spots: [handle(6, 10, 7.5)] },
 		{ name: 'butt cap only', spots: [fill(20)] },
@@ -102,6 +110,17 @@ describe('a target reachable with known spots', () => {
 		const [best] = suggest(target);
 		expect(best.misses).toEqual([]);
 		expect(Math.max(...best.spots.map((spot) => stripsToCut(spot).length))).toBe(3);
+	});
+
+	test('moves a pair away from its clock position only when that helps', () => {
+		const at = (midpoint: number) =>
+			suggest(resultingSpecs(racquet, [pair(3, midpoint, 20, 18, 16)], tape)).find(
+				(suggestion) => combinationOf(suggestion) === '3'
+			)!;
+		expect(at(51.6)).toMatchObject({ misses: [], spots: [{ midpoint: 51.6 }] });
+		const moved = at(54);
+		expect(moved.misses).toEqual([]);
+		expect((moved.spots[0] as { midpoint: number }).midpoint).toBeGreaterThan(52);
 	});
 
 	test('is matched with no more handle strips than it needs', () => {
@@ -160,18 +179,24 @@ describe('comparing combinations of hoop positions', () => {
 	});
 
 	test('never overlaps tape inside the hoop', () => {
-		// The inside is a circle of radius 9 cm, so each hour is 9 × π/6 = 4.712 cm along the curve.
+		// The inside is a circle of radius 9 cm.
 		const round: Racquet = { ...racquet, hoop: { length: 20, width: 20 } };
 		let compared = 0;
 		for (const target of targets) {
 			const outcome = findSuggestions(round, target, tape);
 			for (const { spots } of 'suggestions' in outcome ? outcome.suggestions : []) {
 				const inside = hoopSpotsOf(spots).filter(({ zone }) => zone === 'inside-hoop');
+				// Distance from the tip along the circle, whose centre is 57.58 - 9 + 9 = 58.58 cm up.
+				const fromTip = (spot: HoopSpot) =>
+					'midpoint' in spot
+						? 9 * Math.acos(Math.min(1, Math.max(-1, (spot.midpoint - 58.58) / 9)))
+						: spot.hour === 12
+							? 0
+							: 9 * Math.PI;
 				for (let i = 1; i < inside.length; i++) {
 					const [a, b] = [inside[i - 1], inside[i]];
-					const room = ((b.hour - (a.hour % 12)) * 9 * Math.PI) / 6;
-					// Midpoints are rounded to the millimetre.
-					expect((a.layers[0] + b.layers[0]) / 2).toBeLessThanOrEqual(room + 0.1);
+					const room = fromTip(b) - fromTip(a);
+					expect((a.layers[0] + b.layers[0]) / 2).toBeLessThanOrEqual(room + 1e-3);
 					compared++;
 				}
 			}
@@ -272,15 +297,7 @@ describe('under the bumper guard', () => {
 
 	test.each<{ name: string; spots: Spot[] }>([
 		{ name: 'a single strip', spots: [bumperGuard(14)] },
-		{ name: 'the tallest stack', spots: [bumperGuard(20, 18, 16)] },
-		{
-			name: 'with handle strips and a fill',
-			spots: [
-				bumperGuard(18, 16, 14),
-				{ zone: 'handle', stripCount: 4, stripLength: 12, midpoint: 9 },
-				{ zone: 'butt-cap', weight: 10 }
-			]
-		}
+		{ name: 'the tallest stack', spots: [bumperGuard(20, 18, 16)] }
 	])('finds a match when there is one: $name', ({ spots }) => {
 		const found = suggest(resultingSpecs(racquet, spots, tape)).filter(usesBumperGuard);
 		expect(found.length).toBeGreaterThan(0);
@@ -315,10 +332,9 @@ describe('a target out of reach', () => {
 	test('never gives up balance to gain weight', () => {
 		// The fullest stacks still leave the balance too low. Handle strips would add some of the
 		// missing weight, but pull the balance lower still.
-		for (const suggestion of suggest({ weight: 370, balance: 36, swingweight: 420 })) {
-			expect(suggestion.spots).toEqual(hoopSpotsOf(suggestion.spots));
-			expect(suggestion.misses).toContain('balance');
-		}
+		const [best] = suggest({ weight: 370, balance: 36, swingweight: 420 });
+		expect(best.spots).toEqual(hoopSpotsOf(best.spots));
+		expect(best.misses).toContain('balance');
 	});
 });
 

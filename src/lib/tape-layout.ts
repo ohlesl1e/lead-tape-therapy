@@ -3,11 +3,12 @@ import {
 	FILL,
 	HANDLE,
 	MIDPOINT_STEP,
+	PAIR_HEIGHT_STEP,
 	STACK
 } from './assumptions';
 import {
 	clockHeight,
-	distanceAlong,
+	distanceFromTip,
 	insideOutline,
 	longestCentredStrip,
 	longestPairStrip,
@@ -20,7 +21,8 @@ import type {
 	Frame,
 	HandleSpot,
 	HoopSpot,
-	InsideHoopSpot
+	InsideHoopSpot,
+	PairedHoopSpot
 } from './specs-calculator';
 
 /** Every multiple of step from low to high, without accumulating rounding errors. */
@@ -56,7 +58,22 @@ function buildableRows(longest: number): { rows: 2; layers: number[] }[] {
 	return buildableStacks(longest).map((layers) => ({ rows: 2, layers }));
 }
 
-/** Every spot at a clock position inside the hoop that can be cut and placed with a ruler. */
+/** The midpoint of a pair exactly at its clock position, as near as it can be measured. */
+function clockMidpoint(frame: Frame, hour: Hour): number {
+	return roundTo(MIDPOINT_STEP, clockHeight(insideOutline(frame.length, frame.hoop), hour));
+}
+
+/** The midpoints to try for a pair: its clock position, and up to halfway to the next ones. */
+function pairMidpoints(frame: Frame, hour: PairedHoopSpot['hour']): number[] {
+	const outline = insideOutline(frame.length, frame.hoop);
+	const lowest = clockHeight(outline, hour + 0.5);
+	const highest = clockHeight(outline, hour - 0.5);
+	const exact = clockMidpoint(frame, hour);
+	const others = multiples(PAIR_HEIGHT_STEP, lowest, highest).filter((height) => height !== exact);
+	return [...others, exact].sort((a, b) => a - b);
+}
+
+/** Every spot around a clock position inside the hoop that can be cut and placed with a ruler. */
 export function buildableInsideHoopSpots(frame: Frame, hour: Hour): InsideHoopSpot[] {
 	const outline = insideOutline(frame.length, frame.hoop);
 	if (hour === 12 || hour === 6) {
@@ -66,13 +83,19 @@ export function buildableInsideHoopSpots(frame: Frame, hour: Hour): InsideHoopSp
 			...stacks
 		}));
 	}
-	const midpoint = roundTo(MIDPOINT_STEP, clockHeight(outline, hour));
-	return buildableRows(longestPairStrip(outline, midpoint)).map((stacks) => ({
-		zone: 'inside-hoop',
-		hour,
-		...stacks,
-		midpoint
-	}));
+	return pairMidpoints(frame, hour).flatMap((midpoint) =>
+		buildableRows(longestPairStrip(outline, midpoint)).map((stacks) => ({
+			zone: 'inside-hoop' as const,
+			hour,
+			...stacks,
+			midpoint
+		}))
+	);
+}
+
+/** How far a spot sits above its exact clock position, in cm. Negative if it is below. */
+export function heightAboveClock(frame: Frame, spot: HoopSpot): number {
+	return 'midpoint' in spot ? spot.midpoint - clockMidpoint(frame, spot.hour) : 0;
 }
 
 /**
@@ -89,13 +112,10 @@ export function buildableBumperGuardSpots(frame: Frame): BumperGuardSpot[] {
 	}));
 }
 
-/** The distance along the inside of the hoop between the midpoints of two spots, on one side. */
-export function distanceBetween(frame: Frame, a: InsideHoopSpot, b: InsideHoopSpot): number {
+/** The distance along the inside of the hoop from the tip to a spot's midpoint, on one side. */
+export function midpointFromTip(frame: Frame, spot: InsideHoopSpot): number {
 	const outline = insideOutline(frame.length, frame.hoop);
-	const [higher, lower] = [a, b]
-		.map((spot) => ('midpoint' in spot ? spot.midpoint : clockHeight(outline, spot.hour)))
-		.sort((x, y) => y - x);
-	return distanceAlong(outline, higher, lower);
+	return distanceFromTip(outline, 'midpoint' in spot ? spot.midpoint : clockHeight(outline, spot.hour));
 }
 
 /** Whether tape centred on the tip is as long as fits between 10 and 2 o'clock. */

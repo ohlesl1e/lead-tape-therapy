@@ -4,7 +4,8 @@ import {
 	buildableFills,
 	buildableHandleSpots,
 	buildableInsideHoopSpots,
-	distanceBetween,
+	heightAboveClock,
+	midpointFromTip,
 	spansTip
 } from './tape-layout';
 
@@ -25,10 +26,11 @@ describe('buildable hoop spots', () => {
 		// The inside of this hoop is a circle of radius 9 cm. From 10 to 2 o'clock is 9 × 2π/3 = 18.85 cm.
 		{ hour: 12, longest: 18.5 },
 		{ hour: 6, longest: 18.5 },
-		// Pairs can meet at the centreline: 60° either side of 2 and 4 o'clock, and 90° of 3.
-		{ hour: 2, longest: 18.5 },
+		// Pairs can meet at the centreline. The nearest to 3 o'clock around 2 is at 60.5 cm, or 73.87°
+		// from the tip: 2 × 9 × 1.2893 = 23.21 cm. At 3 o'clock it is 90° either way.
+		{ hour: 2, longest: 23 },
 		{ hour: 3, longest: 28 },
-		{ hour: 4, longest: 18.5 }
+		{ hour: 4, longest: 23 }
 	] as const)("at $hour o'clock are as long as the hoop allows", ({ hour, longest }) => {
 		const round = { length: 68, hoop: { length: 20, width: 20 } };
 		const lengths = buildableInsideHoopSpots(round, hour).flatMap((s) => s.layers);
@@ -51,20 +53,38 @@ describe('buildable hoop spots', () => {
 	});
 
 	test.each([
+		// The inside is a circle of radius 9 cm around 58 cm up, so the height at an angle from the
+		// tip is 58 + 9 × cos(angle). Halfway to the next positions is 15° either side.
+		{ hour: 2, exact: 62.5, lowest: 60.33, highest: 64.36 },
+		{ hour: 3, exact: 58, lowest: 55.67, highest: 60.33 },
+		{ hour: 4, exact: 53.5, lowest: 51.64, highest: 55.67 }
+	] as const)(
+		"at $hour o'clock are pairs up to halfway to the next positions",
+		({ hour, exact, lowest, highest }) => {
+			const round = { length: 68, hoop: { length: 20, width: 20 } };
+			const spots = buildableInsideHoopSpots(round, hour);
+			const midpoints = [...new Set(spots.map((s) => ('midpoint' in s ? s.midpoint : NaN)))];
+			expect(midpoints).toContain(exact);
+			expect(midpoints.every(isMultipleOfHalf)).toBe(true);
+			expect(Math.min(...midpoints)).toBe(Math.ceil(lowest * 2) / 2);
+			expect(Math.max(...midpoints)).toBe(Math.floor(highest * 2) / 2);
+		}
+	);
+
+	test('include the exact clock position to the millimetre', () => {
 		// The inside outline is centred 51.58 cm up, and reaches 6.35776 cm above that at 2 o'clock.
-		{ hour: 2, midpoint: 57.9 },
-		{ hour: 3, midpoint: 51.6 },
-		{ hour: 4, midpoint: 45.2 }
-	] as const)("at $hour o'clock are pairs with midpoints to the millimetre", ({ hour, midpoint }) => {
-		const spots = buildableInsideHoopSpots(racquet, hour);
-		expect(new Set(spots.map((s) => 'midpoint' in s && s.midpoint))).toEqual(new Set([midpoint]));
+		const spots = buildableInsideHoopSpots(racquet, 2);
+		expect(spots.some((s) => 'midpoint' in s && s.midpoint === 57.9)).toBe(true);
 	});
 
+
 	test.each([2, 4] as const)("in pairs at %d o'clock never cross the centreline", (hour) => {
-		// Inside a round hoop of radius 9 cm, the centreline is 9 × π/3 = 9.42 cm along the curve, so
-		// strips can be at most 18.85 cm.
-		const spots = buildableInsideHoopSpots({ length: 68, hoop: { length: 20, width: 20 } }, hour);
-		expect(Math.max(...spots.flatMap((s) => s.layers))).toBe(18.5);
+		// The inside of this hoop is a circle of radius 9 cm around 58 cm up.
+		for (const spot of buildableInsideHoopSpots({ length: 68, hoop: { length: 20, width: 20 } }, hour)) {
+			const angle = Math.acos(((spot as { midpoint: number }).midpoint - 58) / 9);
+			const toCentreline = 9 * Math.min(angle, Math.PI - angle);
+			expect(spot.layers[0] / 2).toBeLessThanOrEqual(toCentreline + 1e-3);
+		}
 	});
 });
 
@@ -103,10 +123,17 @@ describe('on a round hoop with an inside radius of 9 cm', () => {
 		({ zone: 'inside-hoop', hour: 12, rows: 2, layers: [length] }) as const;
 	const sides = { zone: 'inside-hoop', hour: 3, rows: 2, layers: [10], midpoint: 58 } as const;
 
-	test('the distance between spots follows the curve, in either order', () => {
+	test('the distance from the tip follows the curve', () => {
 		// A quarter turn: 9 × π/2.
-		expect(distanceBetween(round, tip(10), sides)).toBeCloseTo(14.137, 3);
-		expect(distanceBetween(round, sides, tip(10))).toBeCloseTo(14.137, 3);
+		expect(midpointFromTip(round, sides)).toBeCloseTo(14.137, 3);
+		expect(midpointFromTip(round, tip(10))).toBe(0);
+	});
+
+	test('the height above the clock position is negative below it', () => {
+		expect(heightAboveClock(round, sides)).toBe(0);
+		expect(heightAboveClock(round, { ...sides, midpoint: 59.5 })).toBeCloseTo(1.5, 9);
+		expect(heightAboveClock(round, { ...sides, midpoint: 57 })).toBeCloseTo(-1, 9);
+		expect(heightAboveClock(round, tip(10))).toBe(0);
 	});
 
 	test("only the longest strip on the tip runs from 10 to 2 o'clock", () => {

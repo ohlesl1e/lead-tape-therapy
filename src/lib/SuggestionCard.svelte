@@ -13,8 +13,8 @@
 		type Tape
 	} from './specs-calculator';
 	import type { Suggestion } from './suggestion-finder';
-	import { spansTip } from './tape-layout';
-	import { listMisses, spotName, suggestionName } from './wording';
+	import { heightAboveClock, spansTip } from './tape-layout';
+	import { CLOCK_LABELS, listMisses, spotName, suggestionName } from './wording';
 
 	interface Props {
 		suggestion: Suggestion;
@@ -35,6 +35,13 @@
 
 	const cutting = ({ count, length }: CutStrips) =>
 		count === 1 ? `1 strip, ${length} cm long` : `${count} strips, each ${length} cm long`;
+
+	/** Says so when a pair is far enough from its clock position to see. */
+	const offClock = (spot: InsideHoopSpot) => {
+		const above = heightAboveClock(racquet, spot);
+		if (Math.abs(above) < 1) return '';
+		return `, slightly ${above > 0 ? 'above' : 'below'} ${CLOCK_LABELS[spot.hour]}`;
+	};
 
 	const layerName = (index: number) =>
 		index === 0 ? 'Layer 1, against the frame' : `Layer ${index + 1}`;
@@ -90,7 +97,7 @@
 
 {#snippet position(spot: InsideHoopSpot)}
 	{#if 'midpoint' in spot}
-		on both the left and right of the hoop, with every midpoint {spot.midpoint.toFixed(1)} cm above the butt.
+		on both the left and right of the hoop, with every midpoint {spot.midpoint.toFixed(1)} cm above the butt{offClock(spot)}.
 	{:else}
 		{@render centred(spot)}
 	{/if}

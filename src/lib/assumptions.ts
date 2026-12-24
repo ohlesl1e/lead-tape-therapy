@@ -21,6 +21,15 @@ export const MIDPOINT_STEP = 0.1;
  */
 export const MIN_COMBINED_STRIP_LENGTH = 5;
 
+/** Heights to try for a pair on the hoop, besides its exact clock position, are multiples of this. */
+export const PAIR_HEIGHT_STEP = 0.5;
+
+/**
+ * Heights and cut lengths are multiples of this when a suggestion combines several pairs, because
+ * trying every half centimetre at each would take too long.
+ */
+export const COMBINED_PAIRS_STEP = 1;
+
 /** The most layers in a stack, and how much shorter each is than the one below. */
 export const STACK = { maxLayers: 3, step: 2 };
 

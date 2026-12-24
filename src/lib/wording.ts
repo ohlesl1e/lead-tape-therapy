@@ -3,7 +3,7 @@ import type { Spot } from './specs-calculator';
 import type { SpecName } from './suggestion-finder';
 
 /** How each hoop position is named to the player. */
-const CLOCK_LABELS: Record<Hour, string> = {
+export const CLOCK_LABELS: Record<Hour, string> = {
 	12: "Tip, 12 o'clock",
 	2: "10 and 2 o'clock",
 	3: "3 and 9 o'clock",
