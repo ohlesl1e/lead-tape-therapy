@@ -15,7 +15,7 @@ describe('buildable hoop spots', () => {
 		expect(Math.max(...lengths)).toBe(20);
 	});
 
-	test.each(everyHour)("at %d o'clock fill both rows before stacking up to three layers", (hour) => {
+	test.each(everyHour)("at %d o'clock use both rows before stacking up to three layers", (hour) => {
 		const spots = buildableHoopSpots(racquet, hour);
 		const layouts = new Set(spots.map((s) => `${s.rows} × ${s.layers.length}`));
 		expect(layouts).toEqual(new Set(['1 × 1', '2 × 1', '2 × 2', '2 × 3']));

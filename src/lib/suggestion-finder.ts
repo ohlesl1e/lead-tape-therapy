@@ -109,6 +109,7 @@ interface Batch {
 	most: Addition;
 }
 
+/** Only affects how long a search takes, not what it finds. */
 const BATCH_SIZE = 50;
 
 function inBatches(candidates: Candidate[]): Batch[] {

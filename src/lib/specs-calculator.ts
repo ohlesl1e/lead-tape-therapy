@@ -91,8 +91,14 @@ export interface Addition {
 	swingweight: number;
 }
 
+/** Strips cut to the same length. */
+export interface CutStrips {
+	count: number;
+	length: number;
+}
+
 /** Every strip to cut for a spot, grouped by layer, starting with the one against the frame. */
-export function stripsToCut(spot: Spot): { count: number; length: number }[] {
+export function stripsToCut(spot: Spot): CutStrips[] {
 	if (spot.zone === 'handle') return [{ count: spot.stripCount, length: spot.stripLength }];
 	const sides = 'midpoint' in spot ? 2 : 1;
 	return spot.layers.map((length) => ({ count: sides * spot.rows, length }));

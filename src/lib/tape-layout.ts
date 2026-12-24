@@ -23,12 +23,12 @@ function roundTo(step: number, value: number): number {
 	return Math.round(value * perUnit) / perUnit;
 }
 
-/** Every way to fill both rows inside the hoop, stacking only once neither row is empty. */
+/** Every way to lay tape in the rows inside the hoop. Only stacks once both rows are used. */
 function buildableStacks(longest: number): Stacks[] {
 	const stacks: Stacks[] = [];
 	const addStacks = (rows: 1 | 2, layerCount: number) => {
-		const top = (layerCount - 1) * STACK.step;
-		for (const length of multiples(CUT_LENGTH_STEP, top + CUT_LENGTH_STEP, longest)) {
+		const totalStep = (layerCount - 1) * STACK.step;
+		for (const length of multiples(CUT_LENGTH_STEP, totalStep + CUT_LENGTH_STEP, longest)) {
 			const layers = Array.from({ length: layerCount }, (_, i) => length - i * STACK.step);
 			stacks.push({ rows, layers });
 		}

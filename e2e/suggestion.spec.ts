@@ -30,7 +30,7 @@ test('a player enters specs and compares suggestions', async ({ page }) => {
 	await expect(pair).toContainText('This matches your target');
 	const hoop = pair.getByRole('listitem').filter({ hasText: 'Inside of the hoop' });
 	await expect(hoop).toContainText(/Cut 2 strips, each \d+(\.5)? cm long/);
-	await expect(hoop).toContainText('Stick one strip on each side of the hoop');
+	await expect(hoop).toContainText('Stick one strip on both the left and right of the hoop');
 	await expect(hoop).toContainText('midpoint 51.6 cm above the butt');
 
 	const handle = pair.getByRole('listitem').filter({ hasText: 'Handle' });
@@ -69,12 +69,13 @@ test('a player enters specs and compares suggestions', async ({ page }) => {
 
 	await expect(pair).toContainText('This matches your target');
 	const stack = pair.getByRole('listitem').filter({ hasText: 'Inside of the hoop' });
+	await expect(stack).toContainText('Make 4 identical stacks');
 	const layers = stack.getByRole('list').getByRole('listitem');
 	await expect(layers).toHaveCount(2);
 	await expect(layers.first()).toHaveText(
-		/^Layer 1, against the frame: 4 strips, each \d+(\.5)? cm long, 2 for each row$/
+		/^Layer 1, against the frame: 4 strips, each \d+(\.5)? cm long, 1 for each stack$/
 	);
-	await expect(layers.last()).toHaveText(/^Layer 2: 4 strips, each \d+(\.5)? cm long, 2 for each row$/);
+	await expect(layers.last()).toHaveText(/^Layer 2: 4 strips, each \d+(\.5)? cm long, 1 for each stack$/);
 	expect((await stack.innerText()).match(/51\.6 cm above the butt/g)).toHaveLength(1);
 
 	await expect(cards.last()).toContainText('Near miss. This misses on');

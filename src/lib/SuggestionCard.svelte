@@ -5,6 +5,7 @@
 		pointWeight,
 		stripsToCut,
 		type ChangeableSpecs,
+		type CutStrips,
 		type HoopSpot,
 		type Racquet,
 		type Tape
@@ -28,14 +29,14 @@
 		suggestion.spots.map((spot) => ({ spot: spotName(spot), ...pointWeight(racquet, spot, tape) }))
 	);
 
-	const cutting = ({ count, length }: { count: number; length: number }) =>
+	const cutting = ({ count, length }: CutStrips) =>
 		count === 1 ? `1 strip, ${length} cm long` : `${count} strips, each ${length} cm long`;
 
 	const layerName = (index: number) =>
 		index === 0 ? 'Layer 1, against the frame' : `Layer ${index + 1}`;
 </script>
 
-{#snippet hoopTape(spot: HoopSpot, layers: { count: number; length: number }[])}
+{#snippet hoopTape(spot: HoopSpot, layers: CutStrips[])}
 	{#if layers.length === 1}
 		<p>
 			Cut {cutting(layers[0])}.
@@ -49,23 +50,26 @@
 			{@render position(spot)}
 		</p>
 	{:else}
-		<p>Use both rows, one on each side of the strings, with the same stack in each. Cut:</p>
+		<p>
+			Make {layers[0].count} identical stacks, so that both rows, one on each side of the strings, get
+			the same. For the stacks, cut:
+		</p>
 		<ul class="layers">
 			{#each layers as layer, i (i)}
-				<li>{layerName(i)}: {cutting(layer)}, {layer.count / spot.rows} for each row</li>
+				<li>{layerName(i)}: {cutting(layer)}, 1 for each stack</li>
 			{/each}
 		</ul>
 		<p>
 			Stick one stack in each row {@render position(spot)}
-			Start with the longest strip. Each layer ends {STACK.step / 2} cm short of the one below at each
-			end.
+			Start with the longest strip, and line up the midpoints of all the layers, so that each ends
+			{STACK.step / 2} cm short of the one below at both ends.
 		</p>
 	{/if}
 {/snippet}
 
 {#snippet position(spot: HoopSpot)}
 	{#if 'midpoint' in spot}
-		on each side of the hoop, with every midpoint {spot.midpoint.toFixed(1)} cm above the butt.
+		on both the left and right of the hoop, with every midpoint {spot.midpoint.toFixed(1)} cm above the butt.
 	{:else}
 		centred on {spot.hour} o'clock.
 	{/if}
