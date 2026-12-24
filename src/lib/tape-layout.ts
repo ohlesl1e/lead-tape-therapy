@@ -1,4 +1,5 @@
 import {
+	BUMPER_GUARD_END,
 	CUT_LENGTH_STEP,
 	FILL,
 	HANDLE,
@@ -6,8 +7,22 @@ import {
 	MIDPOINT_STEP,
 	STACK
 } from './assumptions';
-import { clockHeight, insideOutline, longestPairStrip, type Hour } from './hoop-geometry';
-import type { ButtCapSpot, Frame, HandleSpot, HoopSpot, Stacks } from './specs-calculator';
+import {
+	clockHeight,
+	insideOutline,
+	longestPairStrip,
+	longestTipStrip,
+	outsideOutline,
+	type Hour
+} from './hoop-geometry';
+import type {
+	BumperGuardSpot,
+	ButtCapSpot,
+	Frame,
+	HandleSpot,
+	InsideHoopSpot,
+	Stacks
+} from './specs-calculator';
 
 /** Every multiple of step from low to high, without accumulating rounding errors. */
 function multiples(step: number, low: number, high: number): number[] {
@@ -24,25 +39,31 @@ function roundTo(step: number, value: number): number {
 	return Math.round(value * perUnit) / perUnit;
 }
 
+/** The layers of every stack this tall that can be cut, starting with the one against the frame. */
+function buildableLayers(layerCount: number, longest: number): number[][] {
+	const totalStep = (layerCount - 1) * STACK.step;
+	return multiples(CUT_LENGTH_STEP, totalStep + CUT_LENGTH_STEP, longest).map((length) =>
+		Array.from({ length: layerCount }, (_, i) => length - i * STACK.step)
+	);
+}
+
+/** The layers of every stack that can be cut, from a single strip up to the most layers. */
+function buildableStacks(longest: number): number[][] {
+	return Array.from({ length: STACK.maxLayers }, (_, i) => buildableLayers(i + 1, longest)).flat();
+}
+
 /** Every way to lay tape in the rows inside the hoop. Only stacks once both rows are used. */
-function buildableStacks(longest: number): Stacks[] {
-	const stacks: Stacks[] = [];
-	const addStacks = (rows: 1 | 2, layerCount: number) => {
-		const totalStep = (layerCount - 1) * STACK.step;
-		for (const length of multiples(CUT_LENGTH_STEP, totalStep + CUT_LENGTH_STEP, longest)) {
-			const layers = Array.from({ length: layerCount }, (_, i) => length - i * STACK.step);
-			stacks.push({ rows, layers });
-		}
-	};
-	addStacks(1, 1);
-	for (let layerCount = 1; layerCount <= STACK.maxLayers; layerCount++) addStacks(2, layerCount);
-	return stacks;
+function buildableRows(longest: number): Stacks[] {
+	return [
+		...buildableLayers(1, longest).map((layers) => ({ rows: 1 as const, layers })),
+		...buildableStacks(longest).map((layers) => ({ rows: 2 as const, layers }))
+	];
 }
 
 /** Every spot at a clock position inside the hoop that can be cut and placed with a ruler. */
-export function buildableHoopSpots(frame: Frame, hour: Hour): HoopSpot[] {
+export function buildableHoopSpots(frame: Frame, hour: Hour): InsideHoopSpot[] {
 	if (hour === 12 || hour === 6) {
-		return buildableStacks(MAX_HOOP_STRIP_LENGTH).map((stacks) => ({
+		return buildableRows(MAX_HOOP_STRIP_LENGTH).map((stacks) => ({
 			zone: 'inside-hoop',
 			hour,
 			...stacks
@@ -51,11 +72,26 @@ export function buildableHoopSpots(frame: Frame, hour: Hour): HoopSpot[] {
 	const outline = insideOutline(frame.length, frame.hoop);
 	const midpoint = roundTo(MIDPOINT_STEP, clockHeight(outline, hour));
 	const longest = Math.min(MAX_HOOP_STRIP_LENGTH, longestPairStrip(outline, midpoint));
-	return buildableStacks(longest).map((stacks) => ({
+	return buildableRows(longest).map((stacks) => ({
 		zone: 'inside-hoop',
 		hour,
 		...stacks,
 		midpoint
+	}));
+}
+
+/**
+ * Every spot under the bumper guard that can be cut with a ruler. All are centred on 12 o'clock: the
+ * zone ends at 10 and 2, so tape centred on any other hoop position would stick out of it.
+ */
+export function buildableBumperGuardSpots(frame: Frame): BumperGuardSpot[] {
+	const outline = outsideOutline(frame.length, frame.hoop);
+	const longest = Math.min(MAX_HOOP_STRIP_LENGTH, longestTipStrip(outline, BUMPER_GUARD_END));
+	return buildableStacks(longest).map((layers) => ({
+		zone: 'bumper-guard',
+		hour: 12,
+		rows: 1,
+		layers
 	}));
 }
 

@@ -58,7 +58,7 @@ Lead set in cured silicone inside the butt cap. Unlike a strip, it has a weight 
 _Avoid_: Putty, plug
 
 **Row**:
-A line of tape running along the hoop beside the string holes. The inside of the hoop has two rows, one on each side of the strings.
+A line of tape running along the hoop beside the string holes. The inside of the hoop has two rows, one on each side of the strings. Under the bumper guard there is only one.
 _Avoid_: Column, track
 
 **Layer**:

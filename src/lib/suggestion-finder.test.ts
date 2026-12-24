@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import type { Hour } from './hoop-geometry';
 import { findSuggestions, type AllowedZones, type Suggestion } from './suggestion-finder';
 import {
 	resultingSpecs,
@@ -22,9 +23,15 @@ function suggest(target: ChangeableSpecs, allowed?: AllowedZones): Suggestion[] 
 	return outcome.suggestions;
 }
 
+const usesBumperGuard = ({ spots }: Suggestion) =>
+	spots.some(({ zone }) => zone === 'bumper-guard');
+
 /** The hoop position a suggestion uses, or undefined if it leaves the hoop alone. */
-function hourOf({ spots }: Suggestion) {
-	return spots.find((spot): spot is HoopSpot => spot.zone === 'inside-hoop')?.hour;
+function positionOf({ spots }: Suggestion): Hour | 'bumper guard' | undefined {
+	const hoop = spots.find(
+		(spot): spot is HoopSpot => spot.zone === 'inside-hoop' || spot.zone === 'bumper-guard'
+	);
+	return hoop?.zone === 'bumper-guard' ? 'bumper guard' : hoop?.hour;
 }
 
 describe('a target reachable with known spots', () => {
@@ -115,10 +122,11 @@ describe('switching off the butt cap', () => {
 
 describe('comparing hoop positions', () => {
 	test('gives the best for each, matches before near misses', () => {
-		// Tip, 10 and 2, and 3 and 9 can all add 6 kg·cm² with this weight and balance. Lower down it
-		// takes more than 20 cm strips.
-		const suggestions = suggest({ weight: 306, balance: 32, swingweight: 306 });
-		expect(suggestions.map(hourOf).sort()).toEqual([12, 2, 3, 4, 6].sort());
+		// 10 kg·cm² takes 3 to 4 g near the top of the hoop, inside it or under the bumper guard. From 3
+		// and 9 o'clock down it takes over 4 g, which is too heavy.
+		const suggestions = suggest({ weight: 303, balance: 32.3, swingweight: 310 });
+		expect(suggestions.map(positionOf).slice(0, 3).sort()).toEqual([12, 2, 'bumper guard'].sort());
+		expect(suggestions.map(positionOf).slice(3).sort()).toEqual([3, 4]);
 		const missCounts = suggestions.map(({ misses }) => misses.length);
 		expect(missCounts[0]).toBe(0);
 		expect(missCounts.at(-1)).toBeGreaterThan(0);
@@ -140,14 +148,15 @@ describe('comparing hoop positions', () => {
 
 	test('puts fewer layers first among equal matches with the same number of spots', () => {
 		// The tip needs a second layer, but its single strips in each row still make fewer strips in
-		// all than the pairs at 10 and 2.
+		// all than the pairs at 10 and 2. Under the bumper guard there is only one row, so it needs a
+		// third.
 		const matches = suggest({ weight: 307, balance: 32.2, swingweight: 314 }).filter(
 			({ misses }) => misses.length === 0
 		);
 		const layerCounts = matches.map(({ spots }) => Math.max(...spots.map((s) => stripsToCut(s).length)));
-		expect(matches.map(hourOf)).toEqual([2, 12]);
-		expect(matches.map(({ spots }) => spots.length)).toEqual([2, 2]);
-		expect(layerCounts).toEqual([1, 2]);
+		expect(matches.map(positionOf)).toEqual([2, 12, 'bumper guard']);
+		expect(matches.map(({ spots }) => spots.length)).toEqual([2, 2, 2]);
+		expect(layerCounts).toEqual([1, 2, 3]);
 	});
 
 	test('still offers hoop positions when the hoop can be left alone', () => {
@@ -155,7 +164,7 @@ describe('comparing hoop positions', () => {
 		const suggestions = suggest({ weight: 303, balance: 31.8, swingweight: 301 });
 		expect(suggestions).toHaveLength(5);
 		expect(suggestions.every(({ misses }) => misses.length === 0)).toBe(true);
-		const hours = suggestions.map(hourOf);
+		const hours = suggestions.map(positionOf);
 		expect(hours[0]).toBeUndefined();
 		expect(new Set(hours).size).toBe(5);
 	});
@@ -163,7 +172,7 @@ describe('comparing hoop positions', () => {
 	test('leaves out hoop positions where tape only does harm', () => {
 		// The swingweight is already too high, and hoop tape raises it far more than handle strips do.
 		const suggestions = suggest({ weight: 306, balance: 31.55, swingweight: 298 });
-		expect(suggestions.map(hourOf)).toEqual([undefined]);
+		expect(suggestions.map(positionOf)).toEqual([undefined]);
 	});
 
 	test('keeps every pair off the centreline on a small hoop', () => {
@@ -174,6 +183,40 @@ describe('comparing hoop positions', () => {
 		expect(pairs.filter((spot) => spot.zone === 'inside-hoop' && spot.hour === 2)).toMatchObject([
 			{ rows: 2, layers: [18.5, 16.5, 14.5] }
 		]);
+	});
+});
+
+describe('under the bumper guard', () => {
+	const bumperGuard = (...layers: number[]): Spot => ({
+		zone: 'bumper-guard',
+		hour: 12,
+		rows: 1,
+		layers
+	});
+
+	test.each<{ name: string; spots: Spot[] }>([
+		{ name: 'a single strip', spots: [bumperGuard(14)] },
+		{ name: 'the tallest stack', spots: [bumperGuard(20, 18, 16)] },
+		{
+			name: 'with handle strips and a fill',
+			spots: [
+				bumperGuard(18, 16, 14),
+				{ zone: 'handle', stripCount: 4, stripLength: 12, midpoint: 9 },
+				{ zone: 'butt-cap', weight: 10 }
+			]
+		}
+	])('finds a match when there is one: $name', ({ spots }) => {
+		const found = suggest(resultingSpecs(racquet, spots, tape)).filter(usesBumperGuard);
+		expect(found).toHaveLength(1);
+		expect(found[0].misses).toEqual([]);
+		expect(found[0].spots.length).toBeLessThanOrEqual(spots.length);
+	});
+
+	test('always has a place, even when five others rank higher', () => {
+		// Every position inside the hoop can match this with two spots, and so would the tip have.
+		const suggestions = suggest({ weight: 306, balance: 31.9, swingweight: 303 });
+		expect(suggestions.map(positionOf)).toEqual([6, 4, 3, 2, 'bumper guard']);
+		expect(suggestions.every(({ misses }) => misses.length === 0)).toBe(true);
 	});
 });
 
@@ -195,9 +238,11 @@ describe('a target out of reach', () => {
 	test('never gives up balance to gain weight', () => {
 		// The fullest stacks still leave the balance too low. Handle strips would add some of the
 		// missing weight, but pull the balance lower still.
-		for (const { spots, misses } of suggest({ weight: 370, balance: 36, swingweight: 420 })) {
-			expect(spots).toMatchObject([{ zone: 'inside-hoop', rows: 2, layers: [20, 18, 16] }]);
-			expect(misses).toEqual(['weight', 'balance', 'swingweight']);
+		for (const suggestion of suggest({ weight: 370, balance: 36, swingweight: 420 })) {
+			const rows = usesBumperGuard(suggestion) ? 1 : 2;
+			expect(positionOf(suggestion)).toBeDefined();
+			expect(suggestion.spots).toMatchObject([{ rows, layers: [20, 18, 16] }]);
+			expect(suggestion.misses).toEqual(['weight', 'balance', 'swingweight']);
 		}
 	});
 });

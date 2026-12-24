@@ -12,7 +12,12 @@ import {
 	type Spot,
 	type Tape
 } from './specs-calculator';
-import { buildableFills, buildableHandleSpots, buildableHoopSpots } from './tape-layout';
+import {
+	buildableBumperGuardSpots,
+	buildableFills,
+	buildableHandleSpots,
+	buildableHoopSpots
+} from './tape-layout';
 
 export type SpecName = keyof ChangeableSpecs;
 
@@ -55,7 +60,7 @@ export interface AllowedZones {
 }
 
 /**
- * Finds the best way to use each hoop position by trying every buildable spot there, with and
+ * Finds the best way to use each hoop position, inside the hoop and under the bumper guard, by trying every buildable spot there, with and
  * without every buildable handle spot and fill, then ranks them together with the best suggestion
  * that leaves the hoop alone. Trying only what can be cut with a ruler or weighed on a scale means
  * there is no separate rounding step to lose a match.
@@ -91,15 +96,21 @@ export function findSuggestions(
 
 	const withoutHoopTape = bestWith([NOTHING]);
 	// Leave out positions where tape on the hoop only takes the racquet further from the target.
-	const withHoopTape = HOOP_POSITIONS.map((hour) =>
-		bestWith(candidatesFrom(buildableHoopSpots(racquet, hour)))
-	).filter(({ rank }) => compareRanks(missOf(rank), missOf(withoutHoopTape.rank)) <= 0);
+	const withHoopTape = [
+		...HOOP_POSITIONS.map((hour) => buildableHoopSpots(racquet, hour)),
+		buildableBumperGuardSpots(racquet)
+	]
+		.map((spots) => bestWith(candidatesFrom(spots)))
+		.filter(({ rank }) => compareRanks(missOf(rank), missOf(withoutHoopTape.rank)) <= 0);
 
-	const suggestions = [...withHoopTape, withoutHoopTape]
+	const ranked = [...withHoopTape, withoutHoopTape]
 		.filter(({ spots }) => spots.length > 0)
-		.sort((a, b) => compareRanks(a.rank, b.rank))
-		.slice(0, MAX_SUGGESTIONS)
-		.map(({ spots, specs }) => ({ spots, specs, misses: missedSpecs(specs, target) }));
+		.sort((a, b) => compareRanks(a.rank, b.rank));
+	const suggestions = shortlist(ranked).map(({ spots, specs }) => ({
+		spots,
+		specs,
+		misses: missedSpecs(specs, target)
+	}));
 
 	if (suggestions.length === 0) {
 		return { kind: 'tape-cannot-help', misses: currentMisses, reach: reachOf(racquet, target) };
@@ -108,6 +119,18 @@ export function findSuggestions(
 		? { kind: 'suggestions', suggestions }
 		: { kind: 'suggestions', suggestions, reach: reachOf(racquet, target) };
 }
+
+/**
+ * The first few, but always with the one under the bumper guard if there is one, so the player can
+ * save it for a restring. If it ranks too low to be among them, it takes the last place.
+ */
+function shortlist(ranked: Found[]): Found[] {
+	const first = ranked.slice(0, MAX_SUGGESTIONS);
+	const missedOut = ranked.slice(MAX_SUGGESTIONS).find(usesBumperGuard);
+	return missedOut ? [...first.slice(0, -1), missedOut] : first;
+}
+
+const usesBumperGuard = ({ spots }: Found) => spots.some(({ zone }) => zone === 'bumper-guard');
 
 interface Found {
 	spots: Spot[];

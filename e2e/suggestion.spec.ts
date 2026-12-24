@@ -50,9 +50,17 @@ test('a player enters specs and compares suggestions', async ({ page }) => {
 	await expect(weight.getByRole('cell').first()).toHaveText('312.0');
 	await expect(weight.getByRole('cell').nth(1)).toHaveText(/^31[123]\.\d$/);
 
-	const tip = report.getByRole('article', { name: "Tip, 12 o'clock" });
-	await expect(tip).toContainText(/Cut 1 strip, \d+(\.5)? cm long/);
-	await expect(tip).toContainText("centred on 12 o'clock");
+	const bumperGuard = report.getByRole('article', {
+		name: "Tip, 12 o'clock, under the bumper guard"
+	});
+	await expect(bumperGuard).toContainText(
+		'Needs the strings out. Save this for a restring, and tape under the bumper guard before stringing.'
+	);
+	await expect(report.getByText('Needs the strings out')).toHaveCount(1);
+	const outside = bumperGuard.getByRole('listitem').filter({ hasText: 'Under the bumper guard' });
+	await expect(outside).toContainText(/Cut 1 strip, \d+(\.5)? cm long/);
+	await expect(outside).toContainText("on the outside of the hoop, centred on 12 o'clock");
+	await expect(outside).not.toContainText(/rows?\b|inside/i);
 
 	const bottom = report.getByRole('article', { name: "6 o'clock", exact: true });
 	await expect(bottom).toContainText(/Cut 2 strips, each \d+(\.5)? cm long/);
@@ -86,6 +94,14 @@ test('a player enters specs and compares suggestions', async ({ page }) => {
 	await expect(layers.last()).toHaveText(/^Layer 2: 4 strips, each \d+(\.5)? cm long, 1 for each stack$/);
 	expect((await stack.innerText()).match(/51\.6 cm above the butt/g)).toHaveLength(1);
 
+	const singleStack = bumperGuard.getByRole('listitem').filter({ hasText: 'Make 1 stack' });
+	await expect(singleStack.getByRole('list').getByRole('listitem')).toHaveText([
+		/^Layer 1, against the frame: 1 strip, \d+(\.5)? cm long$/,
+		/^Layer 2: 1 strip, \d+(\.5)? cm long$/,
+		/^Layer 3: 1 strip, \d+(\.5)? cm long$/
+	]);
+	await expect(singleStack).toContainText("on the outside of the hoop, centred on 12 o'clock");
+
 	await expect(cards.last()).toContainText('Near miss. This misses on');
 	expect(await sidewaysOverflow(page)).toBe(0);
 
@@ -116,4 +132,8 @@ test('a player enters specs and compares suggestions', async ({ page }) => {
 	await expect(report.getByRole('article', { name: 'Butt cap only' })).toContainText(
 		'This matches your target'
 	);
+
+	const tip = report.getByRole('article', { name: "Tip, 12 o'clock", exact: true });
+	await expect(tip).toContainText(/Cut 1 strip, \d+(\.5)? cm long/);
+	await expect(tip).toContainText("centred on 12 o'clock");
 });

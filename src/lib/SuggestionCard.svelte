@@ -6,7 +6,7 @@
 		stripsToCut,
 		type ChangeableSpecs,
 		type CutStrips,
-		type HoopSpot,
+		type InsideHoopSpot,
 		type Racquet,
 		type Tape
 	} from './specs-calculator';
@@ -24,6 +24,7 @@
 
 	const id = $props.id();
 	const name = $derived(suggestionName(suggestion.spots));
+	const needsStringsOut = $derived(suggestion.spots.some(({ zone }) => zone === 'bumper-guard'));
 
 	const spotWeights = $derived(
 		suggestion.spots.map((spot) => ({ spot: spotName(spot), ...pointWeight(racquet, spot, tape) }))
@@ -36,7 +37,7 @@
 		index === 0 ? 'Layer 1, against the frame' : `Layer ${index + 1}`;
 </script>
 
-{#snippet hoopTape(spot: HoopSpot, layers: CutStrips[])}
+{#snippet insideHoopTape(spot: InsideHoopSpot, layers: CutStrips[])}
 	{#if layers.length === 1}
 		<p>
 			Cut {cutting(layers[0])}.
@@ -61,13 +62,36 @@
 		</ul>
 		<p>
 			Stick one stack in each row {@render position(spot)}
-			Start with the longest strip, and line up the midpoints of all the layers, so that each ends
-			{STACK.step / 2} cm short of the one below at both ends.
+			{@render stacking()}
 		</p>
 	{/if}
 {/snippet}
 
-{#snippet position(spot: HoopSpot)}
+{#snippet bumperGuardTape(layers: CutStrips[])}
+	{#if layers.length === 1}
+		<p>
+			Cut {cutting(layers[0])}. Stick it on the outside of the hoop, centred on 12 o'clock.
+		</p>
+	{:else}
+		<p>Make 1 stack. For the stack, cut:</p>
+		<ul class="layers">
+			{#each layers as layer, i (i)}
+				<li>{layerName(i)}: {cutting(layer)}</li>
+			{/each}
+		</ul>
+		<p>
+			Stick the stack on the outside of the hoop, centred on 12 o'clock.
+			{@render stacking()}
+		</p>
+	{/if}
+{/snippet}
+
+{#snippet stacking()}
+	Start with the longest strip, and line up the midpoints of all the layers, so that each ends
+	{STACK.step / 2} cm short of the one below at both ends.
+{/snippet}
+
+{#snippet position(spot: InsideHoopSpot)}
 	{#if 'midpoint' in spot}
 		on both the left and right of the hoop, with every midpoint {spot.midpoint.toFixed(1)} cm above the butt.
 	{:else}
@@ -77,6 +101,12 @@
 
 <article aria-labelledby={id}>
 	<h3 {id}>{name}</h3>
+	{#if needsStringsOut}
+		<p>
+			<strong>Needs the strings out.</strong> Save this for a restring, and tape under the bumper guard
+			before stringing.
+		</p>
+	{/if}
 	{#if suggestion.misses.length === 0}
 		<p>This matches your target.</p>
 	{:else}
@@ -97,8 +127,10 @@
 						Set lead in silicone inside the butt cap. The finished fill should weigh {spot.weight} g,
 						lead and silicone together.
 					</p>
+				{:else if spot.zone === 'bumper-guard'}
+					{@render bumperGuardTape(stripsToCut(spot))}
 				{:else}
-					{@render hoopTape(spot, stripsToCut(spot))}
+					{@render insideHoopTape(spot, stripsToCut(spot))}
 				{/if}
 			</li>
 		{/each}

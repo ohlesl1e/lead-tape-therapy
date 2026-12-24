@@ -20,6 +20,9 @@ export const MAX_HOOP_STRIP_LENGTH = 20;
 /** The most layers in a stack, and how much shorter each is than the one below. */
 export const STACK = { maxLayers: 3, step: 2 };
 
+/** The bumper guard zone runs over the tip to this hour, from its mirror image at 10 o'clock. */
+export const BUMPER_GUARD_END = 2;
+
 /** The handle zone, as heights above the butt. Strips run lengthwise in mirrored pairs. */
 export const HANDLE = { bottom: 2, top: 18, maxStrips: 8 };
 

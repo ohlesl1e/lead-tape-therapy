@@ -21,6 +21,11 @@ export interface StripShape {
 	spread: number;
 }
 
+/** The outline that tape under the bumper guard follows. */
+export function outsideOutline(racquetLength: number, hoop: Hoop): Outline {
+	return { tipHeight: racquetLength, halfLength: hoop.length / 2, halfWidth: hoop.width / 2 };
+}
+
 /**
  * The outline that tape inside the hoop follows. Shrinking both axes by the offset keeps it an
  * ellipse; that is exact at 12, 3, 6 and 9 o'clock and very slightly off in between.
@@ -101,18 +106,25 @@ export function hoopStrip(outline: Outline, midpoint: number, length: number): S
 	};
 }
 
+/** The distance along the curve between two angles. */
+function curveLength(outline: Outline, from: number, to: number): number {
+	const pieces = 1000;
+	const piece = (to - from) / pieces;
+	let sum = 0;
+	for (let i = 0; i < pieces; i++) sum += curveSpeed(outline, from + (i + 0.5) * piece) * piece;
+	return sum;
+}
+
 /**
  * The longest strip with its midpoint at a height on one side of the hoop that doesn't cross the
  * centreline, at 12 or 6 o'clock, into the other strip of its pair.
  */
 export function longestPairStrip(outline: Outline, midpoint: number): number {
 	const angle = angleAt(outline, midpoint);
-	const distance = (from: number, to: number) => {
-		const pieces = 1000;
-		const piece = (to - from) / pieces;
-		let sum = 0;
-		for (let i = 0; i < pieces; i++) sum += curveSpeed(outline, from + (i + 0.5) * piece) * piece;
-		return sum;
-	};
-	return 2 * Math.min(distance(0, angle), distance(angle, Math.PI));
+	return 2 * Math.min(curveLength(outline, 0, angle), curveLength(outline, angle, Math.PI));
+}
+
+/** The longest strip centred on the tip that doesn't go past an hour on either side. */
+export function longestTipStrip(outline: Outline, hour: Hour): number {
+	return 2 * curveLength(outline, 0, angleAt(outline, clockHeight(outline, hour)));
 }

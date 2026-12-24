@@ -105,3 +105,15 @@ test('a fill counts its whole weight 3 cm above the butt', () => {
 	expect(pointWeight(racquet, spot, tape)).toEqual({ weight: 10, centreOfMass: 3 });
 	expect(stripsToCut(spot)).toEqual([]);
 });
+
+test('tape under the bumper guard follows the outside of the hoop, in one row', () => {
+	// The same circle and layers as the stack above, but now radius 10 is the outside of the hoop,
+	// and one row holds half the weight.
+	const spot = { zone: 'bumper-guard', hour: 12, rows: 1, layers: [15, 13, 11] } as const;
+	const round = { ...racquet, length: 60, hoop: { length: 20, width: 20 } };
+	const point = pointWeight(round, spot, tape);
+	expect(point.weight).toBeCloseTo(3.9, 9);
+	expect(point.centreOfMass).toBeCloseTo(59.27955, 4);
+	expect(resultingSpecs(round, [spot], tape).swingweight).toBeCloseTo(309.47283, 3);
+	expect(stripsToCut(spot).map(({ count }) => count)).toEqual([1, 1, 1]);
+});

@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { buildableFills, buildableHandleSpots, buildableHoopSpots } from './tape-layout';
+import {
+	buildableBumperGuardSpots,
+	buildableFills,
+	buildableHandleSpots,
+	buildableHoopSpots
+} from './tape-layout';
 
 const isMultipleOfHalf = (length: number) => Number.isInteger(length * 2);
 
@@ -45,6 +50,36 @@ describe('buildable hoop spots', () => {
 		// strips can be at most 18.85 cm.
 		const spots = buildableHoopSpots({ length: 68, hoop: { length: 20, width: 20 } }, hour);
 		expect(Math.max(...spots.flatMap((s) => s.layers))).toBe(18.5);
+	});
+});
+
+describe('buildable spots under the bumper guard', () => {
+	const spots = buildableBumperGuardSpots({ length: 68.58, hoop: { length: 34, width: 26 } });
+	const lengths = spots.flatMap((s) => s.layers);
+
+	test("are centred on 12 o'clock in one row, up to three layers", () => {
+		expect(new Set(spots.map((s) => `${s.zone} ${s.hour}`))).toEqual(new Set(['bumper-guard 12']));
+		const layouts = new Set(spots.map((s) => `${s.rows} × ${s.layers.length}`));
+		expect(layouts).toEqual(new Set(['1 × 1', '1 × 2', '1 × 3']));
+	});
+
+	test('have strips cut to the half centimetre, 20 cm at most', () => {
+		expect(lengths.every(isMultipleOfHalf)).toBe(true);
+		expect(Math.min(...lengths)).toBe(0.5);
+		expect(Math.max(...lengths)).toBe(20);
+	});
+
+	test('step each layer in by 1 cm at each end', () => {
+		expect(spots.map((s) => s.layers)).toContainEqual([20, 18, 16]);
+		for (const { layers } of spots) {
+			for (let i = 1; i < layers.length; i++) expect(layers[i - 1] - layers[i]).toBe(2);
+		}
+	});
+
+	test("stay between 10 and 2 o'clock", () => {
+		// Around a circle of radius 9 cm, from 10 to 2 o'clock is 9 × 2π/3 = 18.85 cm.
+		const small = buildableBumperGuardSpots({ length: 68, hoop: { length: 18, width: 18 } });
+		expect(Math.max(...small.flatMap((s) => s.layers))).toBe(18.5);
 	});
 });
 

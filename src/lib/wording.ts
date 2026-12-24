@@ -13,8 +13,10 @@ const CLOCK_LABELS: Record<Hour, string> = {
 
 /** Names a suggestion after its hoop position, which is what sets it apart from the others. */
 export function suggestionName(spots: Spot[]): string {
-	const hoop = spots.find((spot) => spot.zone === 'inside-hoop');
-	if (hoop) return CLOCK_LABELS[hoop.hour];
+	for (const spot of spots) {
+		if (spot.zone === 'inside-hoop') return CLOCK_LABELS[spot.hour];
+		if (spot.zone === 'bumper-guard') return `${CLOCK_LABELS[spot.hour]}, under the bumper guard`;
+	}
 	if (spots.length > 1) return 'Handle and butt cap';
 	return spots[0].zone === 'handle' ? 'Handle only' : 'Butt cap only';
 }
@@ -23,6 +25,8 @@ export function spotName(spot: Spot): string {
 	switch (spot.zone) {
 		case 'inside-hoop':
 			return `Inside of the hoop: ${CLOCK_LABELS[spot.hour]}`;
+		case 'bumper-guard':
+			return `Under the bumper guard: ${CLOCK_LABELS[spot.hour]}`;
 		case 'handle':
 			return 'Handle, under the grip';
 		case 'butt-cap':

@@ -20,6 +20,7 @@ import {
 	clockHeight,
 	hoopStrip,
 	insideOutline,
+	outsideOutline,
 	straightStrip,
 	type Hoop,
 	type StripShape
@@ -73,7 +74,16 @@ export interface PairedHoopSpot extends Stacks {
 	midpoint: number;
 }
 
-export type HoopSpot = CentredHoopSpot | PairedHoopSpot;
+export type InsideHoopSpot = CentredHoopSpot | PairedHoopSpot;
+
+/** Tape under the bumper guard, on the outside of the hoop. The strings have to be out to fit it. */
+export interface BumperGuardSpot extends Stacks {
+	zone: 'bumper-guard';
+	hour: 12;
+	rows: 1;
+}
+
+export type HoopSpot = InsideHoopSpot | BumperGuardSpot;
 
 /** Lengthwise strips under the grip, half of them on each side. */
 export interface HandleSpot {
@@ -121,7 +131,8 @@ export function stripsToCut(spot: Spot): CutStrips[] {
 
 function stripShape(frame: Frame, spot: TapeSpot, length: number): StripShape {
 	if (spot.zone === 'handle') return straightStrip(spot.midpoint, length);
-	const outline = insideOutline(frame.length, frame.hoop);
+	const outlineOf = spot.zone === 'bumper-guard' ? outsideOutline : insideOutline;
+	const outline = outlineOf(frame.length, frame.hoop);
 	const midpoint = 'midpoint' in spot ? spot.midpoint : clockHeight(outline, spot.hour);
 	return hoopStrip(outline, midpoint, length);
 }

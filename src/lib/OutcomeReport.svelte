@@ -26,9 +26,10 @@
 	{#if reach}
 		<p>
 			{#if reach.kind === 'beyond-this-layout'}
-				<strong>This version can't build it.</strong> Stacks at one hoop position{allowed.buttCap
-					? ', strips on the handle and a fill in the butt cap'
-					: ' and strips on the handle'} don't add enough weight for this target, or can't put it in the
+				<strong>This version can't build it.</strong> Stacks at one hoop position, inside
+				the hoop or under the bumper guard, with strips on the handle{allowed.buttCap
+					? ' and a fill in the butt cap'
+					: ''}, don't add enough weight for this target, or can't put it in the
 				right places.
 				{#if !allowed.buttCap}
 					The butt cap is switched off. Switching it on may help.
