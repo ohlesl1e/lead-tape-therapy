@@ -49,11 +49,14 @@
 {:else if outcome.kind === 'suggestions'}
 	{#if reach}
 		<p>
-			None of these match your target. They are the closest for each hoop position, best first.
+			None of these match your target. They are the closest for different hoop positions, best first.
 		</p>
 		{@render reason()}
 	{:else}
-		<p>These are the best for each hoop position, closest to your target first.</p>
+		<p>
+			These are the best for different hoop positions. Matches come first, starting with the
+			simplest.
+		</p>
 	{/if}
 	<p>
 		Pick one. Use 1/4 inch wide lead tape, and fold each strip in half to find its midpoint.

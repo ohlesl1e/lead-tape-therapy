@@ -111,15 +111,20 @@ describe('comparing hoop positions', () => {
 		expect(spotCounts).toEqual([...spotCounts].sort());
 	});
 
-	test('gives handle strips alone only once', () => {
-		// Without hoop tape: 6 g at 7.5 cm.
-		const target = resultingSpecs(
-			racquet,
-			[{ zone: 'handle', stripCount: 6, stripLength: 10, midpoint: 7.5 }],
-			tape
-		);
-		const suggestions = suggest(target);
-		expect(suggestions.filter((suggestion) => hourOf(suggestion) === undefined)).toHaveLength(1);
+	test('still offers hoop positions when handle strips alone match', () => {
+		// All five hoop positions can match this too, but there are never more than five suggestions.
+		const suggestions = suggest({ weight: 303, balance: 31.8, swingweight: 301 });
+		expect(suggestions).toHaveLength(5);
+		expect(suggestions.every(({ misses }) => misses.length === 0)).toBe(true);
+		const hours = suggestions.map(hourOf);
+		expect(hours[0]).toBeUndefined();
+		expect(new Set(hours).size).toBe(5);
+	});
+
+	test('leaves out hoop positions where tape only does harm', () => {
+		// The swingweight is already too high, and hoop tape raises it far more than handle strips do.
+		const suggestions = suggest({ weight: 306, balance: 31.55, swingweight: 298 });
+		expect(suggestions.map(hourOf)).toEqual([undefined]);
 	});
 
 	test('keeps every pair off the centreline on a small hoop', () => {

@@ -45,11 +45,12 @@ export type Outcome =
 	| { kind: 'tape-cannot-help'; misses: SpecName[]; reach: Reach };
 
 const HOOP_POSITIONS: Hour[] = [12, 2, 3, 4, 6];
+const MAX_SUGGESTIONS = 5;
 
 /**
- * Finds the best set of strips for each hoop position by trying every buildable spot there with
- * every buildable handle spot, and each alone. Trying only what can be cut with a ruler means there
- * is no separate rounding step to lose a match.
+ * Finds the best set of strips for each hoop position by trying every buildable spot there, alone
+ * and with every buildable handle spot, then ranks them together with the best handle strips alone.
+ * Trying only what can be cut with a ruler means there is no separate rounding step to lose a match.
  */
 export function findSuggestions(racquet: Racquet, target: ChangeableSpecs, tape: Tape): Outcome {
 	if (target.weight < racquet.specs.weight) return { kind: 'target-lighter' };
@@ -62,19 +63,15 @@ export function findSuggestions(racquet: Racquet, target: ChangeableSpecs, tape:
 	const handles = [nothing, ...candidatesFrom(buildableHandleSpots())];
 
 	const withoutHoopTape = bestOf(racquet, target, [nothing], handles);
+	// Leave out positions where tape on the hoop only takes the racquet further from the target.
 	const withHoopTape = HOOP_POSITIONS.map((hour) =>
 		bestOf(racquet, target, candidatesFrom(buildableHoopSpots(racquet, hour)), handles)
-	).filter((found) => isBetter(found.rank, withoutHoopTape.rank));
-	// A position is left out where tape on the hoop does no good. Handle strips alone then stand in
-	// for every such position, once.
-	const found =
-		withHoopTape.length < HOOP_POSITIONS.length
-			? [...withHoopTape, withoutHoopTape]
-			: withHoopTape;
+	).filter(({ rank }) => compareRanks(missOf(rank), missOf(withoutHoopTape.rank)) <= 0);
 
-	const suggestions = found
+	const suggestions = [...withHoopTape, withoutHoopTape]
 		.filter(({ spots }) => spots.length > 0)
 		.sort((a, b) => compareRanks(a.rank, b.rank))
+		.slice(0, MAX_SUGGESTIONS)
 		.map(({ spots, specs }) => ({ spots, specs, misses: missedSpecs(specs, target) }));
 
 	if (suggestions.length === 0) {
@@ -194,6 +191,9 @@ function rankOf(specs: ChangeableSpecs, target: ChangeableSpecs, spots: Spot[]):
 		Math.hypot(balance, swingweight, weight)
 	];
 }
+
+/** The part of a rank that says how far the specs miss: all zeros for a match. */
+const missOf = (rank: number[]) => rank.slice(0, 2);
 
 /** Negative if a is better, like a sort comparison. */
 function compareRanks(a: number[], b: number[]): number {

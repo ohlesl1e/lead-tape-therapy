@@ -22,8 +22,8 @@
 	const id = $props.id();
 	const name = $derived(suggestionName(suggestion.spots));
 
-	const points = $derived(
-		suggestion.spots.map((spot) => ({ name: spotName(spot), ...pointWeight(racquet, spot, tape) }))
+	const spotWeights = $derived(
+		suggestion.spots.map((spot) => ({ spot: spotName(spot), ...pointWeight(racquet, spot, tape) }))
 	);
 
 	function cutting({ stripCount, stripLength }: Spot): string {
@@ -80,9 +80,9 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each points as { name, weight, centreOfMass } (name)}
+				{#each spotWeights as { spot, weight, centreOfMass } (spot)}
 					<tr>
-						<th scope="row">{name}</th>
+						<th scope="row">{spot}</th>
 						<td>{weight.toFixed(1)}</td>
 						<td>{centreOfMass.toFixed(1)}</td>
 					</tr>
