@@ -9,7 +9,9 @@ const open = (card: Locator) => card.locator('summary').first().click();
 test('a player enters specs and compares suggestions', async ({ page }) => {
 	await page.goto('/');
 
-	await page.getByLabel('Racquet length').fill('68.58');
+	await page.getByLabel('Racquet length').fill('27');
+	await page.getByLabel('Length unit').selectOption('cm');
+	await expect(page.getByLabel('Racquet length')).toHaveValue('68.58');
 	await page.getByLabel('Hoop length').fill('34');
 	await page.getByLabel('Hoop width').fill('26');
 
@@ -184,4 +186,152 @@ test('a player enters specs and compares suggestions', async ({ page }) => {
 	await expect(report.getByRole('article', { name: 'Butt cap only' })).toContainText(
 		'This matches your target'
 	);
+});
+
+test('a player chooses units and gets help with entries', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await page.goto('/');
+	const lengthUnit = page.getByLabel('Length unit');
+	const weightUnit = page.getByLabel('Weight unit');
+	const balanceUnit = page.getByLabel('Balance unit');
+	const suggest = page.getByRole('button', { name: 'Suggest tape' });
+	await expect(suggest).toBeEnabled();
+	await expect(lengthUnit).toHaveValue('in');
+	await expect(weightUnit).toHaveValue('g');
+	await expect(balanceUnit).toHaveValue('cm');
+	const current = page.getByRole('group', { name: 'Current specs' });
+	const target = page.getByRole('group', { name: 'Target specs' });
+	for (const group of [current, target]) {
+		await expect(group).toHaveAccessibleDescription(
+			/^Measure both racquets the same way, ideally unstrung and without an overgrip\..*wrong answers\.$/
+		);
+	}
+	const field = (group: Locator, name: string) => group.getByRole('textbox', { name: new RegExp(`^${name}`) });
+	const length = page.getByLabel('Racquet length');
+
+	// Points can't be worked out without the length, so the values stay in cm.
+	await field(current, 'Balance').fill('31.75');
+	await field(target, 'Balance').fill('35.56');
+	await balanceUnit.selectOption('points');
+	await expect(balanceUnit).toHaveValue('cm');
+	await expect(balanceUnit).toHaveAccessibleDescription(/enter a valid racquet length first/);
+	await expect(field(current, 'Balance')).toHaveValue('31.75');
+
+	await length.fill('27');
+	await balanceUnit.selectOption('points');
+	await expect(field(current, 'Balance')).toHaveValue('8');
+	await expect(current.getByLabel('Balance direction')).toHaveValue('light');
+	await expect(field(target, 'Balance')).toHaveValue('4');
+	await expect(target.getByLabel('Balance direction')).toHaveValue('heavy');
+
+	// One choice changes both current and target, and nothing drifts on the way back.
+	await field(current, 'Weight').fill('301');
+	await field(target, 'Weight').fill('16');
+	await weightUnit.selectOption('oz');
+	await expect(field(current, 'Weight')).toHaveValue('10.62');
+	await weightUnit.selectOption('g');
+	await expect(field(current, 'Weight')).toHaveValue('301');
+	await balanceUnit.selectOption('in');
+	await expect(field(current, 'Balance')).toHaveValue('12.5');
+	await balanceUnit.selectOption('cm');
+	await expect(field(target, 'Balance')).toHaveValue('35.56');
+
+	// Each problem is explained beside its field, in the chosen units.
+	await length.fill('68.58');
+	await page.getByLabel('Hoop length').fill('10.2');
+	await page.getByLabel('Hoop width').fill('13.4');
+	await field(current, 'Balance').fill('heavy');
+	await field(target, 'Balance').fill('32');
+	await field(current, 'Swingweight').fill('300');
+	await suggest.press('Enter');
+	await expect(length).toBeFocused();
+	await expect(length).toHaveAccessibleDescription(
+		'Enter a racquet length from 18.9 to 29.1 inches. If you measured in cm, enter 27 instead.'
+	);
+	await expect(page.getByLabel('Hoop width')).toHaveAccessibleDescription(/wider than it is long/);
+	await expect(field(current, 'Balance')).toHaveAccessibleDescription(/isn't a number/);
+	await expect(field(target, 'Weight')).toHaveAccessibleDescription(
+		'Enter a weight from 100 to 500 grams. If you measured in ounces, enter 453.6 instead.'
+	);
+	await expect(field(target, 'Swingweight')).toHaveAccessibleDescription('Enter the swingweight.');
+
+	// Explanations follow the units.
+	await weightUnit.selectOption('oz');
+	await expect(field(target, 'Weight')).toHaveAccessibleDescription(
+		/^Enter a weight from 3.6 to 17.6 ounces\./
+	);
+	await weightUnit.selectOption('g');
+
+	// 300 g balancing at 32 cm has a swingweight of at least 0.3 × 22² = 145.2.
+	await length.fill('27');
+	await page.getByLabel('Hoop length').fill('13.4');
+	await page.getByLabel('Hoop width').fill('10.2');
+	await field(current, 'Weight').fill('300');
+	await field(current, 'Balance').fill('32');
+	await field(current, 'Swingweight').fill('100');
+	await field(target, 'Weight').fill('312');
+	await field(target, 'Balance').fill('31.5');
+	await field(target, 'Swingweight').fill('303');
+	await suggest.press('Enter');
+	await expect(field(current, 'Swingweight')).toBeFocused();
+	await expect(field(current, 'Swingweight')).toHaveAccessibleDescription(
+		/^No racquet with this length, weight and balance .* from 146 to \d+\./
+	);
+
+	await field(current, 'Swingweight').fill('300');
+	await balanceUnit.selectOption('points');
+	await field(target, 'Balance').fill('-8');
+	await suggest.press('Enter');
+	await expect(field(target, 'Balance')).toHaveAccessibleDescription(/head light or head heavy/);
+	// It isn't converted to 8 points head heavy either.
+	await balanceUnit.selectOption('cm');
+	await expect(field(target, 'Balance')).toHaveValue('-8');
+	await balanceUnit.selectOption('points');
+	// Probably cm, so not 32 points.
+	await field(target, 'Balance').fill('32');
+	await suggest.press('Enter');
+	await expect(field(target, 'Balance')).toHaveAccessibleDescription(
+		'Enter a balance from 25 points head light to 25 points head heavy. If you measured in cm, enter 7.2 points head light instead.'
+	);
+
+	// The number stays readable beside its direction, however many columns there are.
+	for (const width of [320, 412, 700, 1000]) {
+		await page.setViewportSize({ width, height: 640 });
+		expect((await field(target, 'Balance').boundingBox())!.width).toBeGreaterThan(90);
+		expect(await sidewaysOverflow(page)).toBe(0);
+	}
+	await page.setViewportSize({ width: 320, height: 640 });
+
+	// 500 g at 42 cm has a swingweight of at least 0.5 × 32² = 512.
+	await balanceUnit.selectOption('cm');
+	await field(target, 'Weight').fill('500');
+	await field(target, 'Balance').fill('42');
+	for (const swingweight of ['400', '520']) {
+		await field(target, 'Swingweight').fill(swingweight);
+		await suggest.press('Enter');
+		await expect(field(target, 'Swingweight')).toHaveAccessibleDescription(
+			/^This weight and balance would give a swingweight of at least 512/
+		);
+	}
+	await field(target, 'Weight').fill('312');
+	await field(target, 'Swingweight').fill('303');
+	await balanceUnit.selectOption('points');
+	await target.getByLabel('Balance direction').selectOption('light');
+
+	// The results stay in grams and cm, and changing a unit doesn't make them outdated.
+	await field(target, 'Balance').fill('8');
+	await weightUnit.selectOption('oz');
+	await suggest.press('Enter');
+	const report = page.getByRole('region', { name: 'Suggestions' });
+	await expect(report.getByRole('heading', { name: 'Suggestions' })).toBeFocused();
+	const card = report.getByRole('article').first();
+	await open(card);
+	await expect(card.getByRole('row', { name: /^Weight \(g\)/ })).toContainText('312.0');
+	await expect(card.getByRole('row', { name: /^Balance \(cm\)/ })).toContainText('31.75');
+	await balanceUnit.selectOption('in');
+	await expect(report.getByText("You've changed your entries.")).toHaveCount(0);
+	await balanceUnit.selectOption('points');
+	expect(await sidewaysOverflow(page)).toBe(0);
+	await target.getByLabel('Balance direction').selectOption('heavy');
+	await expect(report.getByText("You've changed your entries.")).toBeVisible();
 });

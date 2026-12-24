@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { PRESET_TAPE_WEIGHT_PER_CM } from '#lib/assumptions.ts';
-	import { readEntries, type FieldErrors } from '#lib/entries.ts';
+	import { blankEntries, changeUnit, readEntries, type FieldErrors } from '#lib/entries.ts';
 	import NumberField from '#lib/NumberField.svelte';
 	import OutcomeReport from '#lib/OutcomeReport.svelte';
 	import type { ChangeableSpecs, Racquet, Tape } from '#lib/specs-calculator.ts';
+	import UnitSelect from '#lib/UnitSelect.svelte';
+	import { DEFAULT_UNITS, type Kind, type Units } from '#lib/units.ts';
 	import { findSuggestions, type AllowedZones, type Outcome } from '#lib/suggestion-finder.ts';
 
 	const tape: Tape = { weightPerCm: PRESET_TAPE_WEIGHT_PER_CM };
@@ -13,7 +15,10 @@
 	let searching = $state(false);
 	/** Whether the entries have changed since the report. */
 	let outdated = $state(false);
+	let units: Units = $state({ ...DEFAULT_UNITS });
+	let entries = $state(blankEntries());
 	let errors: FieldErrors = $state({});
+	let balanceUnitError = $state('');
 	let report:
 		| { outcome: Outcome; racquet: Racquet; target: ChangeableSpecs; allowed: AllowedZones }
 		| undefined = $state.raw();
@@ -24,20 +29,40 @@
 		ready = true;
 	});
 
+	function chooseUnit<K extends Kind>(kind: K, unit: Units[K]) {
+		const changed = changeUnit(entries, units, kind, unit);
+		balanceUnitError = changed
+			? ''
+			: 'Points are counted from the middle of the racquet, so enter a valid racquet length first.';
+		if (!changed) return;
+		entries = changed;
+		units[kind] = unit;
+		// The explanations beside the fields mention units.
+		if (Object.keys(errors).length > 0) {
+			const read = readEntries(entries, units);
+			errors = 'errors' in read ? read.errors : {};
+		}
+	}
+
+	function noteEdit() {
+		outdated = true;
+		balanceUnitError = '';
+	}
+
 	async function suggest(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
 		event.preventDefault();
 		const form = event.currentTarget;
 		const data = new FormData(form);
-		const entries = readEntries((name) => String(data.get(name) ?? ''));
-		if ('errors' in entries) {
-			errors = entries.errors;
+		const read = readEntries(entries, units);
+		if ('errors' in read) {
+			errors = read.errors;
 			report = undefined;
 			await tick();
 			form.querySelector<HTMLInputElement>('[aria-invalid]')?.focus();
 			return;
 		}
 		if (searching) return;
-		const { racquet, target } = entries;
+		const { racquet, target } = read;
 		errors = {};
 		// A search can block the page for a second or two, so let it show that first.
 		report = undefined;
@@ -70,31 +95,69 @@
 	</p>
 
 	<!-- The report stays while the player edits, but says that it is for the earlier entries. -->
-	<form novalidate onsubmit={suggest} oninput={() => (outdated = true)}>
+	<form novalidate onsubmit={suggest} oninput={noteEdit}>
+		<fieldset>
+			<legend>Units</legend>
+			<p>
+				These apply to both current and target specs. Changing one converts what you've entered.
+				Results are always in grams and cm.
+			</p>
+			<div class="fields">
+				<UnitSelect
+					kind="length"
+					label="Length unit"
+					unit={units.length}
+					onchoose={(unit) => chooseUnit('length', unit)}
+				/>
+				<UnitSelect
+					kind="weight"
+					label="Weight unit"
+					unit={units.weight}
+					onchoose={(unit) => chooseUnit('weight', unit)}
+				/>
+				<UnitSelect
+					kind="balance"
+					label="Balance unit"
+					unit={units.balance}
+					error={balanceUnitError}
+					onchoose={(unit) => chooseUnit('balance', unit)}
+				/>
+			</div>
+		</fieldset>
+		<p id="measuring-hint" class="hint">
+			<strong>Measure both racquets the same way,</strong> ideally unstrung and without an overgrip.
+			Mixing methods, such as one racquet strung and the other unstrung, gives wrong answers.
+		</p>
 		<fieldset>
 			<legend>Racquet</legend>
 			<p>Measure the hoop from outside edge to outside edge.</p>
 			<div class="fields">
-				<NumberField name="length" label="Racquet length" unit="cm" {errors} />
-				<NumberField name="hoopLength" label="Hoop length" unit="cm" {errors} />
-				<NumberField name="hoopWidth" label="Hoop width" unit="cm" {errors} />
+				<NumberField name="length" label="Racquet length" {units} bind:entry={entries.length} {errors} />
+				<NumberField name="hoopLength" label="Hoop length" {units} bind:entry={entries.hoopLength} {errors} />
+				<NumberField name="hoopWidth" label="Hoop width" {units} bind:entry={entries.hoopWidth} {errors} />
 			</div>
 		</fieldset>
-		<fieldset>
+		<fieldset aria-describedby="measuring-hint">
 			<legend>Current specs</legend>
-			<p>Measure balance from the butt.</p>
+			<p>
+				{#if units.balance === 'points'}
+					Points are 1/8 inch each, counted from the middle of the racquet.
+				{:else}
+					Measure balance from the butt.
+				{/if}
+			</p>
 			<div class="fields">
-				<NumberField name="currentWeight" label="Weight" unit="g" {errors} />
-				<NumberField name="currentBalance" label="Balance" unit="cm" {errors} />
-				<NumberField name="currentSwingweight" label="Swingweight" unit="kg·cm²" {errors} />
+				<NumberField name="currentWeight" label="Weight" {units} bind:entry={entries.currentWeight} {errors} />
+				<NumberField name="currentBalance" label="Balance" {units} bind:entry={entries.currentBalance} {errors} />
+				<NumberField name="currentSwingweight" label="Swingweight" {units} bind:entry={entries.currentSwingweight} {errors} />
 			</div>
 		</fieldset>
-		<fieldset>
+		<fieldset aria-describedby="measuring-hint">
 			<legend>Target specs</legend>
 			<div class="fields">
-				<NumberField name="targetWeight" label="Weight" unit="g" {errors} />
-				<NumberField name="targetBalance" label="Balance" unit="cm" {errors} />
-				<NumberField name="targetSwingweight" label="Swingweight" unit="kg·cm²" {errors} />
+				<NumberField name="targetWeight" label="Weight" {units} bind:entry={entries.targetWeight} {errors} />
+				<NumberField name="targetBalance" label="Balance" {units} bind:entry={entries.targetBalance} {errors} />
+				<NumberField name="targetSwingweight" label="Swingweight" {units} bind:entry={entries.targetSwingweight} {errors} />
 			</div>
 		</fieldset>
 		<fieldset>
@@ -185,6 +248,30 @@
 	:global(th) {
 		font-weight: 500;
 	}
+	/* Every field in the form looks the same, whichever component it is in. */
+	:global(.field) {
+		display: grid;
+		gap: 0.25rem;
+		align-content: start;
+	}
+	:global(.field input),
+	:global(.field select) {
+		width: 100%;
+		min-height: 2.75rem;
+		padding: 0.5rem 0.75rem;
+		border: 1px solid var(--control);
+		border-radius: 0.375rem;
+		background: var(--surface);
+		color: inherit;
+		font: inherit;
+	}
+	:global(.field input[aria-invalid]) {
+		border-color: var(--error);
+	}
+	:global(.field .error) {
+		margin: 0;
+		color: var(--error);
+	}
 	main {
 		max-width: 42rem;
 		margin: 0 auto;
@@ -221,6 +308,9 @@
 	fieldset p {
 		margin: 0;
 		color: var(--muted);
+	}
+	.hint {
+		margin: 0;
 	}
 	.fields {
 		display: grid;

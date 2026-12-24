@@ -49,10 +49,10 @@
 			{:else}
 				<strong>No tape can reach this target.</strong>
 				{#if reach.kind === 'too-little-swingweight'}
-					At {target.weight} g and {target.balance} cm, swingweight would be at least
+					At {target.weight.toFixed(1)} g and {target.balance.toFixed(2)} cm, swingweight would be at least
 					{reach.least.toFixed(1)}, wherever the tape went.
 				{:else if reach.kind === 'too-much-swingweight'}
-					At {target.weight} g and {target.balance} cm, swingweight would be at most
+					At {target.weight.toFixed(1)} g and {target.balance.toFixed(2)} cm, swingweight would be at most
 					{reach.most.toFixed(1)}, wherever the tape went.
 				{:else}
 					The weight you want to add can't move the balance that far, wherever the tape went.

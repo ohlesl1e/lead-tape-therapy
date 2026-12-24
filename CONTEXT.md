@@ -15,6 +15,10 @@ _Avoid_: Starting specs, "what I have"
 The weight, balance and swingweight the player wants to reach. Length is not part of the target because tape cannot change it.
 _Avoid_: Goal specs, "what I want"
 
+**Points**:
+A way of giving balance as a distance from the middle of the racquet's length, 1/8 inch each. **Head light** is below the middle and **head heavy** is above it.
+_Avoid_: Negative points
+
 **Hoop**:
 The part of the frame that surrounds the strings, where tape follows a curve.
 _Avoid_: Head (except in "head size")
