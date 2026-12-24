@@ -1,5 +1,5 @@
 /**
- * How tape changes a racquet's specs. Every spec shown to the player comes from here.
+ * How tape and fills change a racquet's specs. Every spec shown to the player comes from here.
  *
  * Heights y are in cm above the butt and swingweight is measured about an axis 10 cm above the
  * butt, lying across the racquet in the string plane. A small piece of tape of mass m adds

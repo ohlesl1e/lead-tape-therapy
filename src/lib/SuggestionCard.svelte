@@ -105,7 +105,7 @@
 	</ul>
 
 	<SpecsTable
-		caption="Specs with this tape"
+		caption="Specs with this suggestion"
 		{target}
 		result={suggestion.specs}
 		misses={suggestion.misses}

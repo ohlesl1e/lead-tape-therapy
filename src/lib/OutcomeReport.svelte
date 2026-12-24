@@ -30,6 +30,9 @@
 					? ', strips on the handle and a fill in the butt cap'
 					: ' and strips on the handle'} don't add enough weight for this target, or can't put it in the
 				right places.
+				{#if !allowed.buttCap}
+					The butt cap is switched off. Switching it on may help.
+				{/if}
 			{:else}
 				<strong>No tape can reach this target.</strong>
 				{#if reach.kind === 'too-little-swingweight'}
@@ -81,7 +84,7 @@
 		<p>Your racquet already matches your target closely enough. No tape is needed.</p>
 	{:else}
 		<p>
-			Adding weight can't bring this racquet any closer to your target. As it is now, it misses on {listMisses(outcome.misses)}.
+			None of the places this version uses can bring this racquet any closer to your target. As it is now, it misses on {listMisses(outcome.misses)}.
 		</p>
 		{@render reason()}
 	{/if}

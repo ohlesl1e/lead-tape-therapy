@@ -89,12 +89,16 @@ test('a player enters specs and compares suggestions', async ({ page }) => {
 	await expect(cards.last()).toContainText('Near miss. This misses on');
 	expect(await sidewaysOverflow(page)).toBe(0);
 
-	// Switching the butt cap back on clears the report, so it never disagrees with the form.
-	await buttCap.press('Space');
-	await expect(report).toBeHidden();
+	// This one needs the butt cap, so the report points to the switch.
 	await target.getByLabel('Weight (g)').fill('330');
 	await target.getByLabel('Balance').fill('30');
 	await target.getByLabel('Swingweight').fill('306');
+	await target.getByLabel('Swingweight').press('Enter');
+	await expect(report).toContainText('The butt cap is switched off. Switching it on may help.');
+
+	// Switching the butt cap back on clears the report, so it never disagrees with the form.
+	await buttCap.press('Space');
+	await expect(report).toBeHidden();
 	await target.getByLabel('Swingweight').press('Enter');
 
 	const fill = pair.getByRole('listitem').filter({ hasText: 'Butt cap' });

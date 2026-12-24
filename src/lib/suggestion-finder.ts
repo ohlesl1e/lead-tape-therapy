@@ -28,7 +28,7 @@ export type Reach =
 
 export interface Suggestion {
 	spots: Spot[];
-	/** What the racquet will really be with these strips. */
+	/** What the racquet will really be with these strips and fill. */
 	specs: ChangeableSpecs;
 	/** The specs outside tolerance. Empty for a match, otherwise this is a near miss. */
 	misses: SpecName[];
@@ -161,13 +161,12 @@ function together(a: Candidate, b: Candidate): Candidate {
 interface Group extends Effort {
 	least: Addition;
 	most: Addition;
-	/** Either smaller groups or, in the smallest, the candidates themselves. */
-	members: Group[] | Candidate[];
-	isSmallest: boolean;
+	/** Smaller groups or, once small enough, the candidates themselves. */
+	members: { groups: Group[] } | { candidates: Candidate[] };
 }
 
 /** Only affects how long a search takes, not what it finds. */
-const SMALLEST_GROUP = 8;
+const MAX_UNSPLIT = 8;
 
 /** Splits candidates into halves of halves. Works best with similar candidates next to each other. */
 function grouped(candidates: Candidate[]): Group {
@@ -176,7 +175,6 @@ function grouped(candidates: Candidate[]): Group {
 		moment: pick(...candidates.map(({ addition }) => addition.moment)),
 		swingweight: pick(...candidates.map(({ addition }) => addition.swingweight))
 	});
-	const isSmallest = candidates.length <= SMALLEST_GROUP;
 	const half = Math.ceil(candidates.length / 2);
 	return {
 		least: extremes(Math.min),
@@ -184,10 +182,10 @@ function grouped(candidates: Candidate[]): Group {
 		spotCount: Math.min(...candidates.map(({ spotCount }) => spotCount)),
 		layerCount: Math.min(...candidates.map(({ layerCount }) => layerCount)),
 		stripCount: Math.min(...candidates.map(({ stripCount }) => stripCount)),
-		members: isSmallest
-			? candidates
-			: [grouped(candidates.slice(0, half)), grouped(candidates.slice(half))],
-		isSmallest
+		members:
+			candidates.length <= MAX_UNSPLIT
+				? { candidates }
+				: { groups: [grouped(candidates.slice(0, half)), grouped(candidates.slice(half))] }
 	};
 }
 
@@ -220,16 +218,16 @@ function bestOf(
 	target: ChangeableSpecs,
 	starts: Candidate[],
 	group: Group
-): { spots: Spot[]; rank: number[] } {
-	let best: { spots: Spot[]; rank: number[] } | undefined;
-	const search = (start: Candidate, { members, isSmallest }: Group) => {
-		if (!isSmallest) {
-			for (const { part, limit } of mostPromisingFirst(start, members as Group[])) {
+): Pick<Found, 'spots' | 'rank'> {
+	let best: Pick<Found, 'spots' | 'rank'> | undefined;
+	const search = (start: Candidate, { members }: Group) => {
+		if ('groups' in members) {
+			for (const { part, limit } of mostPromisingFirst(start, members.groups)) {
 				if (!best || isBetter(limit, best.rank)) search(start, part);
 			}
 			return;
 		}
-		for (const member of members as Candidate[]) {
+		for (const member of members.candidates) {
 			const specs = addToSpecs(current, [start.addition, member.addition]);
 			const rank = rankOf(specs, target, combinedEffort(start, member));
 			if (!best || isBetter(rank, best.rank)) {
