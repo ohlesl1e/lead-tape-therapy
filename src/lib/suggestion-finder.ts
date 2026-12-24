@@ -1,4 +1,4 @@
-import { MATCH_TOLERANCE } from './assumptions';
+import { MATCH_TOLERANCE, MIN_COMBINED_STRIP_LENGTH } from './assumptions';
 import type { Hour } from './hoop-geometry';
 import {
 	addedBySpot,
@@ -9,6 +9,7 @@ import {
 	type Addition,
 	type Racquet,
 	type ChangeableSpecs,
+	type HoopSpot,
 	type Spot,
 	type Tape
 } from './specs-calculator';
@@ -16,7 +17,8 @@ import {
 	buildableBumperGuardSpots,
 	buildableFills,
 	buildableHandleSpots,
-	buildableInsideHoopSpots
+	buildableInsideHoopSpots,
+	distanceBetween
 } from './tape-layout';
 
 export type SpecName = keyof ChangeableSpecs;
@@ -51,8 +53,25 @@ export type Outcome =
 	| { kind: 'already-matches' }
 	| { kind: 'tape-cannot-help'; misses: SpecName[]; reach: Reach };
 
-const HOOP_POSITIONS: Hour[] = [12, 2, 3, 4, 6];
 const MAX_SUGGESTIONS = 5;
+
+/** A place on the hoop for a spot: a clock position inside it, or under the bumper guard. */
+type HoopPosition = Hour | 'bumper-guard';
+
+/** In the order they come around the hoop. */
+const HOOP_POSITIONS: HoopPosition[] = ['bumper-guard', 12, 2, 3, 4, 6];
+
+/** Handle tape and a fill are spots too, so three hoop positions leave no room for them. */
+const MAX_SPOTS = 3;
+
+/** One to three hoop positions to use together. Those at the tip are alternatives to each other. */
+const COMBINATIONS: HoopPosition[][] = HOOP_POSITIONS.reduce<HoopPosition[][]>(
+	(sets, position) => [...sets, ...sets.map((set) => [...set, position])],
+	[[]]
+)
+	.filter(({ length }) => length >= 1 && length <= MAX_SPOTS)
+	.filter((set) => !(set.includes('bumper-guard') && set.includes(12)))
+	.sort((a, b) => a.length - b.length);
 
 /** The zones the player can switch off. */
 export interface AllowedZones {
@@ -60,10 +79,10 @@ export interface AllowedZones {
 }
 
 /**
- * Finds the best way to use each hoop position, inside the hoop and under the bumper guard, by
- * trying every buildable spot there, with and without every buildable handle spot and fill. Then
- * ranks them together with the best suggestion that leaves the hoop alone. Trying only what can be
- * cut with a ruler or weighed on a scale means there is no separate rounding step to lose a match.
+ * Finds the best way to use each combination of hoop positions, out of every buildable spot at each,
+ * with and without every buildable handle spot and fill. Then ranks them together with the best
+ * suggestion that leaves the hoop alone. Trying only what can be cut with a ruler or weighed on a
+ * scale means there is no separate rounding step to lose a match.
  */
 export function findSuggestions(
 	racquet: Racquet,
@@ -76,41 +95,74 @@ export function findSuggestions(
 	if (currentMisses.length === 0) return { kind: 'already-matches' };
 
 	const candidatesFrom = (spots: Spot[]): Candidate[] =>
-		spots.map((spot) => {
-			const layers = stripsToCut(spot);
-			return {
-				spots: [spot],
-				addition: addedBySpot(racquet, spot, tape),
-				spotCount: 1,
-				layerCount: layers.length,
-				stripCount: layers.reduce((total, { count }) => total + count, 0)
-			};
+		spots.map((spot) => candidateFrom(racquet, spot, tape));
+	const handles = candidatesFrom(buildableHandleSpots());
+	const fills = allowed.buttCap ? candidatesFrom(buildableFills()) : [];
+	const handleOrNot = grouped([NOTHING, ...handles]);
+	const fillOrNot = grouped([NOTHING, ...fills]);
+	const oneOffHoop = grouped([NOTHING, ...fills, ...handles]);
+
+	const hoopSpots = new Map(
+		HOOP_POSITIONS.map((position) => {
+			const spots: HoopSpot[] =
+				position === 'bumper-guard'
+					? buildableBumperGuardSpots(racquet)
+					: buildableInsideHoopSpots(racquet, position);
+			const candidates = candidatesFrom(spots);
+			const combinable = candidates.filter((_, i) => spots[i].layers[0] >= MIN_COMBINED_STRIP_LENGTH);
+			return [
+				position,
+				{
+					sample: spots[0],
+					alone: grouped(candidates),
+					combined: combinable.length > 0 ? grouped(combinable) : undefined
+				}
+			];
+		})
+	);
+
+	const partsOf = (combination: HoopPosition[]): Group[] | undefined => {
+		const used = combination.map((position) => hoopSpots.get(position)!);
+		if (used.length === 1) return [used[0].alone, handleOrNot, fillOrNot];
+		const hoop = used.flatMap(({ combined }) => combined ?? []);
+		if (hoop.length < used.length) return undefined;
+		return hoop.length < MAX_SPOTS ? [...hoop, oneOffHoop] : hoop;
+	};
+	/** How much room there is for tape between each two neighbours inside the hoop. */
+	const gapsIn = (combination: HoopPosition[]): Gap[] => {
+		const inside = combination.flatMap((position, part) => {
+			const { sample } = hoopSpots.get(position)!;
+			return sample.zone === 'inside-hoop' ? [{ part, sample }] : [];
 		});
-	const handles = grouped([NOTHING, ...candidatesFrom(buildableHandleSpots())]);
-	const fills = [NOTHING, ...(allowed.buttCap ? candidatesFrom(buildableFills()) : [])];
-	const bestWith = (hoops: Candidate[]): Found => {
-		const starts = hoops.flatMap((hoop) => fills.map((fill) => together(hoop, fill)));
-		const { spots, rank } = bestOf(racquet.specs, target, starts, handles);
-		return { spots, rank, specs: resultingSpecs(racquet, spots, tape) };
+		return inside.slice(1).map((next, i) => ({
+			parts: [inside[i].part, next.part],
+			room: distanceBetween(racquet, inside[i].sample, next.sample)
+		}));
 	};
 
-	const withoutHoopTape = bestWith([NOTHING]);
-	// Leave out positions where tape on the hoop only takes the racquet further from the target.
-	const withHoopTape = [
-		...HOOP_POSITIONS.map((hour) => buildableInsideHoopSpots(racquet, hour)),
-		buildableBumperGuardSpots(racquet)
-	]
-		.map((spots) => bestWith(candidatesFrom(spots)))
-		.filter(({ rank }) => compareRanks(missOf(rank), missOf(withoutHoopTape.rank)) <= 0);
+	const withoutHoopTape = bestOf(racquet.specs, target, [handleOrNot, fillOrNot])!;
+	const ranked: Found[] = withoutHoopTape.spots.length > 0 ? [withoutHoopTape] : [];
+	let bestCombined: Found | undefined;
+	for (const combination of COMBINATIONS) {
+		const parts = partsOf(combination);
+		if (!parts) continue;
+		// Only look for what could still be shown: among the first few, or as the best combination.
+		const last = ranked[MAX_SUGGESTIONS - 1]?.rank;
+		const toBeat = combination.length > 1 ? worseOf(last, bestCombined?.rank) : last;
+		const found = bestOf(racquet.specs, target, parts, gapsIn(combination), toBeat);
+		// Leave out combinations where tape on the hoop only takes the racquet further from the target.
+		if (!found || compareRanks(missOf(found.rank), missOf(withoutHoopTape.rank)) > 0) continue;
+		if (combination.length > 1 && (!bestCombined || isBetter(found.rank, bestCombined.rank))) {
+			bestCombined = found;
+		}
+		ranked.push(found);
+		ranked.sort((a, b) => compareRanks(a.rank, b.rank));
+	}
 
-	const ranked = [...withHoopTape, withoutHoopTape]
-		.filter(({ spots }) => spots.length > 0)
-		.sort((a, b) => compareRanks(a.rank, b.rank));
-	const suggestions = shortlist(ranked).map(({ spots, specs }) => ({
-		spots,
-		specs,
-		misses: missedSpecs(specs, target)
-	}));
+	const suggestions = shortlist(ranked, bestCombined).map(({ spots }) => {
+		const specs = resultingSpecs(racquet, spots, tape);
+		return { spots, specs, misses: missedSpecs(specs, target) };
+	});
 
 	if (suggestions.length === 0) {
 		return { kind: 'tape-cannot-help', misses: currentMisses, reach: reachOf(racquet, target) };
@@ -121,20 +173,19 @@ export function findSuggestions(
 }
 
 /**
- * The first few, but always with the one under the bumper guard if there is one, so the player can
- * save it for a restring. If it ranks too low to be among them, it takes the last place.
+ * The first few. Using one hoop position takes fewer spots, which would often crowd out every
+ * combination of several, so the best of those takes the last place if it is at least as close to
+ * the target as what it replaces.
  */
-function shortlist(ranked: Found[]): Found[] {
+function shortlist(ranked: Found[], bestCombined: Found | undefined): Found[] {
 	const first = ranked.slice(0, MAX_SUGGESTIONS);
-	const missedOut = ranked.slice(MAX_SUGGESTIONS).find(usesBumperGuard);
-	return missedOut ? [...first.slice(0, -1), missedOut] : first;
+	if (!bestCombined || first.includes(bestCombined)) return first;
+	const isAsClose = compareRanks(missOf(bestCombined.rank), missOf(first.at(-1)!.rank)) <= 0;
+	return isAsClose ? [...first.slice(0, -1), bestCombined] : first;
 }
-
-const usesBumperGuard = ({ spots }: Found) => spots.some(({ zone }) => zone === 'bumper-guard');
 
 interface Found {
 	spots: Spot[];
-	specs: ChangeableSpecs;
 	rank: number[];
 }
 
@@ -146,82 +197,94 @@ interface Effort {
 	stripCount: number;
 }
 
-/** Some spots to try, and what they add together. */
+/** A spot to try, or none, and what it adds. */
 interface Candidate extends Effort {
-	spots: Spot[];
+	spot?: Spot;
 	addition: Addition;
+	/** How far tape inside the hoop runs along it from its midpoint. */
+	reach: number;
 }
 
 const NOTHING: Candidate = {
-	spots: [],
 	addition: { weight: 0, moment: 0, swingweight: 0 },
+	reach: 0,
 	spotCount: 0,
 	layerCount: 0,
 	stripCount: 0
 };
 
-function combinedEffort(a: Effort, b: Effort): Effort {
+function candidateFrom(racquet: Racquet, spot: Spot, tape: Tape): Candidate {
+	const layers = stripsToCut(spot);
 	return {
-		spotCount: a.spotCount + b.spotCount,
-		layerCount: Math.max(a.layerCount, b.layerCount),
-		stripCount: a.stripCount + b.stripCount
+		spot,
+		addition: addedBySpot(racquet, spot, tape),
+		reach: spot.zone === 'inside-hoop' ? spot.layers[0] / 2 : 0,
+		spotCount: 1,
+		layerCount: layers.length,
+		stripCount: layers.reduce((total, { count }) => total + count, 0)
 	};
 }
 
-function together(a: Candidate, b: Candidate): Candidate {
-	return {
-		...combinedEffort(a, b),
-		spots: [...a.spots, ...b.spots],
-		addition: {
-			weight: a.addition.weight + b.addition.weight,
-			moment: a.addition.moment + b.addition.moment,
-			swingweight: a.addition.swingweight + b.addition.swingweight
-		}
-	};
-}
-
-/** Candidates with the range of what they add, and the least effort, so all can be ruled out at once. */
+/** Candidates with the range of what they add, and the least of the rest, to rule all out at once. */
 interface Group extends Effort {
 	least: Addition;
 	most: Addition;
-	/** Smaller groups or, once small enough, the candidates themselves. */
-	members: { groups: Group[] } | { candidates: Candidate[] };
+	reach: number;
+	/** Two smaller groups, or the only candidate. */
+	members: { halves: [Group, Group] } | { candidate: Candidate };
 }
 
-/** Only affects how long a search takes, not what it finds. */
-const MAX_UNSPLIT = 8;
-
-/** Splits candidates into halves of halves. Works best with similar candidates next to each other. */
+/** Halves candidates down to single ones. Works best with similar candidates next to each other. */
 function grouped(candidates: Candidate[]): Group {
-	const extremes = (pick: (...values: number[]) => number): Addition => ({
-		weight: pick(...candidates.map(({ addition }) => addition.weight)),
-		moment: pick(...candidates.map(({ addition }) => addition.moment)),
-		swingweight: pick(...candidates.map(({ addition }) => addition.swingweight))
-	});
+	if (candidates.length === 1) {
+		const [candidate] = candidates;
+		const { addition, reach, spotCount, layerCount, stripCount } = candidate;
+		const members = { candidate };
+		return { least: addition, most: addition, reach, spotCount, layerCount, stripCount, members };
+	}
 	const half = Math.ceil(candidates.length / 2);
+	const a = grouped(candidates.slice(0, half));
+	const b = grouped(candidates.slice(half));
+	const extremes = (pick: (a: number, b: number) => number, x: Addition, y: Addition) => ({
+		weight: pick(x.weight, y.weight),
+		moment: pick(x.moment, y.moment),
+		swingweight: pick(x.swingweight, y.swingweight)
+	});
 	return {
-		least: extremes(Math.min),
-		most: extremes(Math.max),
-		spotCount: Math.min(...candidates.map(({ spotCount }) => spotCount)),
-		layerCount: Math.min(...candidates.map(({ layerCount }) => layerCount)),
-		stripCount: Math.min(...candidates.map(({ stripCount }) => stripCount)),
-		members:
-			candidates.length <= MAX_UNSPLIT
-				? { candidates }
-				: { groups: [grouped(candidates.slice(0, half)), grouped(candidates.slice(half))] }
+		least: extremes(Math.min, a.least, b.least),
+		most: extremes(Math.max, a.most, b.most),
+		reach: Math.min(a.reach, b.reach),
+		spotCount: Math.min(a.spotCount, b.spotCount),
+		layerCount: Math.min(a.layerCount, b.layerCount),
+		stripCount: Math.min(a.stripCount, b.stripCount),
+		members: { halves: [a, b] }
 	};
 }
 
-/** A rank that nothing in the group can beat when it is added to the start. */
-function bestPossibleRank(
-	current: ChangeableSpecs,
-	target: ChangeableSpecs,
-	start: Candidate,
-	group: Group
-): number[] {
-	const { least, most } = group;
-	const low = addToSpecs(current, [start.addition, { ...least, weight: most.weight }]);
-	const high = addToSpecs(current, [start.addition, { ...most, weight: least.weight }]);
+/** The room along the hoop between the midpoints of two parts of a suggestion. */
+interface Gap {
+	parts: [number, number];
+	room: number;
+}
+
+/** A rank that nothing made of one candidate from each group can beat. Exact for single ones. */
+function bestPossibleRank(current: ChangeableSpecs, target: ChangeableSpecs, parts: Group[]): number[] {
+	const least: Addition = { weight: 0, moment: 0, swingweight: 0 };
+	const most: Addition = { weight: 0, moment: 0, swingweight: 0 };
+	const effort: Effort = { spotCount: 0, layerCount: 0, stripCount: 0 };
+	for (const part of parts) {
+		least.weight += part.least.weight;
+		least.moment += part.least.moment;
+		least.swingweight += part.least.swingweight;
+		most.weight += part.most.weight;
+		most.moment += part.most.moment;
+		most.swingweight += part.most.swingweight;
+		effort.spotCount += part.spotCount;
+		effort.layerCount = Math.max(effort.layerCount, part.layerCount);
+		effort.stripCount += part.stripCount;
+	}
+	const low = addToSpecs(current, [{ ...least, weight: most.weight }]);
+	const high = addToSpecs(current, [{ ...most, weight: least.weight }]);
 	const nearest = (name: SpecName, from: number, to: number) =>
 		Math.min(to, Math.max(from, target[name]));
 	return rankOf(
@@ -231,46 +294,69 @@ function bestPossibleRank(
 			swingweight: nearest('swingweight', low.swingweight, high.swingweight)
 		},
 		target,
-		combinedEffort(start, group)
+		effort
 	);
 }
 
-/** The best way to combine one of the starts with one of the group. */
+/**
+ * The best way to take one candidate from each group, without tape overlapping in any of the gaps.
+ * Undefined if nothing fits or beats the rank to beat.
+ */
 function bestOf(
 	current: ChangeableSpecs,
 	target: ChangeableSpecs,
-	starts: Candidate[],
-	group: Group
-): Pick<Found, 'spots' | 'rank'> {
-	let best: Pick<Found, 'spots' | 'rank'> | undefined;
-	const search = (start: Candidate, { members }: Group) => {
-		if ('groups' in members) {
-			for (const { part, limit } of mostPromisingFirst(start, members.groups)) {
-				if (!best || isBetter(limit, best.rank)) search(start, part);
-			}
+	groups: Group[],
+	gaps: Gap[] = [],
+	toBeat?: number[]
+): Found | undefined {
+	let best: Found | undefined;
+	let rankToBeat = toBeat;
+	const fits = (parts: Group[]) =>
+		gaps.every(({ parts: [a, b], room }) => parts[a].reach + parts[b].reach <= room);
+	const canWin = (rank: number[]) => !rankToBeat || isBetter(rank, rankToBeat);
+
+	const search = (parts: Group[], limit: number[]) => {
+		const widest = widestOf(parts, target);
+		if (widest === undefined) {
+			best = {
+				spots: parts.flatMap(({ members }) =>
+					'candidate' in members && members.candidate.spot ? [members.candidate.spot] : []
+				),
+				rank: limit
+			};
+			rankToBeat = limit;
 			return;
 		}
-		for (const member of members.candidates) {
-			const specs = addToSpecs(current, [start.addition, member.addition]);
-			const rank = rankOf(specs, target, combinedEffort(start, member));
-			if (!best || isBetter(rank, best.rank)) {
-				best = { spots: [...start.spots, ...member.spots], rank };
-			}
-		}
-	};
-	const mostPromisingFirst = (start: Candidate, parts: Group[]) =>
-		parts
-			.map((part) => ({ part, limit: bestPossibleRank(current, target, start, part) }))
+		const { members } = parts[widest];
+		if (!('halves' in members)) return;
+		const options = members.halves
+			.map((half) => parts.with(widest, half))
+			.filter(fits)
+			.map((option) => ({ option, limit: bestPossibleRank(current, target, option) }))
 			.sort((a, b) => compareRanks(a.limit, b.limit));
+		for (const { option, limit } of options) if (canWin(limit)) search(option, limit);
+	};
+	const limit = bestPossibleRank(current, target, groups);
+	if (fits(groups) && canWin(limit)) search(groups, limit);
+	return best;
+}
 
-	const promising = starts
-		.map((start) => ({ start, limit: bestPossibleRank(current, target, start, group) }))
-		.sort((a, b) => compareRanks(a.limit, b.limit));
-	for (const { start, limit } of promising) {
-		if (best && !isBetter(limit, best.rank)) break;
-		search(start, group);
-	}
-	return best!;
+/** Which group's candidates differ most in what they add, or undefined if all are single ones. */
+function widestOf(parts: Group[], target: ChangeableSpecs): number | undefined {
+	let widest: number | undefined;
+	let widestRange = -1;
+	parts.forEach(({ least, most, members }, i) => {
+		if ('candidate' in members) return;
+		const range =
+			(most.weight - least.weight) / MATCH_TOLERANCE.weight +
+			(most.moment - least.moment) / (MATCH_TOLERANCE.balance * target.weight) +
+			(most.swingweight - least.swingweight) / MATCH_TOLERANCE.swingweight;
+		if (range > widestRange) {
+			widest = i;
+			widestRange = range;
+		}
+	});
+	return widest;
 }
 
 function reachOf(racquet: Racquet, target: ChangeableSpecs): Reach {
@@ -348,14 +434,17 @@ function rankOf(
 	const balance = distance(specs, target, 'balance');
 	const swingweight = distance(specs, target, 'swingweight');
 	return [
-		balanceAndSwingweightMiss(specs, target),
-		beyond(weight),
+		withoutNoise(balanceAndSwingweightMiss(specs, target)),
+		withoutNoise(beyond(weight)),
 		spotCount,
 		layerCount,
 		stripCount,
 		Math.hypot(balance, swingweight, weight)
 	];
 }
+
+/** Keeps floating-point noise from deciding between misses that are really equal. */
+const withoutNoise = (miss: number) => Math.round(miss * 1e9) / 1e9;
 
 /** The part of a rank that says how far the specs miss: all zeros for a match. */
 const missOf = (rank: number[]) => rank.slice(0, 2);
@@ -364,6 +453,11 @@ const missOf = (rank: number[]) => rank.slice(0, 2);
 function compareRanks(a: number[], b: number[]): number {
 	const i = a.findIndex((value, i) => value !== b[i]);
 	return i < 0 ? 0 : a[i] - b[i];
+}
+
+/** The rank that is easier to beat. A missing rank is beaten by anything. */
+function worseOf(a: number[] | undefined, b: number[] | undefined): number[] | undefined {
+	return a && b && (compareRanks(a, b) > 0 ? a : b);
 }
 
 function isBetter(rank: number[], best: number[]): boolean {

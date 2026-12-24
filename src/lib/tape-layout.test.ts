@@ -3,7 +3,9 @@ import {
 	buildableBumperGuardSpots,
 	buildableFills,
 	buildableHandleSpots,
-	buildableInsideHoopSpots
+	buildableInsideHoopSpots,
+	distanceBetween,
+	spansTip
 } from './tape-layout';
 
 const isMultipleOfHalf = (length: number) => Number.isInteger(length * 2);
@@ -13,11 +15,24 @@ describe('buildable hoop spots', () => {
 
 	const everyHour = [12, 2, 3, 4, 6] as const;
 
-	test.each(everyHour)("at %d o'clock have strips cut to the half centimetre, 20 cm at most", (hour) => {
+	test.each(everyHour)("at %d o'clock have strips cut to the half centimetre", (hour) => {
 		const lengths = buildableInsideHoopSpots(racquet, hour).flatMap((s) => s.layers);
 		expect(lengths.every(isMultipleOfHalf)).toBe(true);
 		expect(Math.min(...lengths)).toBe(0.5);
-		expect(Math.max(...lengths)).toBe(20);
+	});
+
+	test.each([
+		// The inside of this hoop is a circle of radius 9 cm. From 10 to 2 o'clock is 9 × 2π/3 = 18.85 cm.
+		{ hour: 12, longest: 18.5 },
+		{ hour: 6, longest: 18.5 },
+		// Pairs can meet at the centreline: 60° either side of 2 and 4 o'clock, and 90° of 3.
+		{ hour: 2, longest: 18.5 },
+		{ hour: 3, longest: 28 },
+		{ hour: 4, longest: 18.5 }
+	] as const)("at $hour o'clock are as long as the hoop allows", ({ hour, longest }) => {
+		const round = { length: 68, hoop: { length: 20, width: 20 } };
+		const lengths = buildableInsideHoopSpots(round, hour).flatMap((s) => s.layers);
+		expect(Math.max(...lengths)).toBe(longest);
 	});
 
 	test.each(everyHour)("at %d o'clock use both rows before stacking up to three layers", (hour) => {
@@ -63,10 +78,9 @@ describe('buildable spots under the bumper guard', () => {
 		expect(layouts).toEqual(new Set(['1 × 1', '1 × 2', '1 × 3']));
 	});
 
-	test('have strips cut to the half centimetre, 20 cm at most', () => {
+	test('have strips cut to the half centimetre', () => {
 		expect(lengths.every(isMultipleOfHalf)).toBe(true);
 		expect(Math.min(...lengths)).toBe(0.5);
-		expect(Math.max(...lengths)).toBe(20);
 	});
 
 	test('step each layer in by 1 cm at each end', () => {
@@ -80,6 +94,25 @@ describe('buildable spots under the bumper guard', () => {
 		// Around a circle of radius 9 cm, from 10 to 2 o'clock is 9 × 2π/3 = 18.85 cm.
 		const small = buildableBumperGuardSpots({ length: 68, hoop: { length: 18, width: 18 } });
 		expect(Math.max(...small.flatMap((s) => s.layers))).toBe(18.5);
+	});
+});
+
+describe('on a round hoop with an inside radius of 9 cm', () => {
+	const round = { length: 68, hoop: { length: 20, width: 20 } };
+	const tip = (length: number) =>
+		({ zone: 'inside-hoop', hour: 12, rows: 1, layers: [length] }) as const;
+	const sides = { zone: 'inside-hoop', hour: 3, rows: 1, layers: [10], midpoint: 58 } as const;
+
+	test('the distance between spots follows the curve, in either order', () => {
+		// A quarter turn: 9 × π/2.
+		expect(distanceBetween(round, tip(10), sides)).toBeCloseTo(14.137, 3);
+		expect(distanceBetween(round, sides, tip(10))).toBeCloseTo(14.137, 3);
+	});
+
+	test("only the longest strip on the tip runs from 10 to 2 o'clock", () => {
+		expect(spansTip(round, tip(18.5))).toBe(true);
+		expect(spansTip(round, tip(18))).toBe(false);
+		expect(spansTip(round, sides)).toBe(false);
 	});
 });
 

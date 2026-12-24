@@ -26,10 +26,9 @@
 	{#if reach}
 		<p>
 			{#if reach.kind === 'beyond-this-layout'}
-				<strong>This version can't build it.</strong> Stacks at one hoop position, inside
-				the hoop or under the bumper guard, with strips on the handle{allowed.buttCap
-					? ' and a fill in the butt cap'
-					: ''}, don't add enough weight for this target, or can't put it in the
+				<strong>This version can't build it.</strong> Up to three spots, on the hoop{allowed.buttCap
+					? ', on the handle and in the butt cap'
+					: ' and on the handle'}, don't add enough weight for this target, or can't put it in the
 				right places.
 				{#if !allowed.buttCap}
 					The butt cap is switched off. Switching it on may help.
@@ -60,13 +59,13 @@
 {:else if outcome.kind === 'suggestions'}
 	{#if reach}
 		<p>
-			None of these match your target. They are the closest for different hoop positions, best first.
+			None of these match your target. They are the closest for different combinations of hoop positions, best first.
 		</p>
 		{@render reason()}
 	{:else}
 		<p>
-			These are the best for different hoop positions. Matches come first, starting with the
-			simplest.
+			These are the best for different combinations of hoop positions. Matches come first,
+			starting with the simplest.
 		</p>
 	{/if}
 	<p>

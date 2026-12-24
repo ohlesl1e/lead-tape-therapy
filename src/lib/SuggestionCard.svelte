@@ -4,13 +4,16 @@
 	import {
 		pointWeight,
 		stripsToCut,
+		type CentredHoopSpot,
 		type ChangeableSpecs,
+		type BumperGuardSpot,
 		type CutStrips,
 		type InsideHoopSpot,
 		type Racquet,
 		type Tape
 	} from './specs-calculator';
 	import type { Suggestion } from './suggestion-finder';
+	import { spansTip } from './tape-layout';
 	import { listMisses, spotName, suggestionName } from './wording';
 
 	interface Props {
@@ -67,10 +70,10 @@
 	{/if}
 {/snippet}
 
-{#snippet bumperGuardTape(layers: CutStrips[])}
+{#snippet bumperGuardTape(spot: BumperGuardSpot, layers: CutStrips[])}
 	{#if layers.length === 1}
 		<p>
-			Cut {cutting(layers[0])}. Stick it on the outside of the hoop, centred on 12 o'clock.
+			Cut {cutting(layers[0])}. Stick it on the outside of the hoop, {@render centred(spot)}
 		</p>
 	{:else}
 		<p>Make 1 stack. For the stack, cut:</p>
@@ -80,7 +83,7 @@
 			{/each}
 		</ul>
 		<p>
-			Stick the stack on the outside of the hoop, centred on 12 o'clock.
+			Stick the stack on the outside of the hoop, {@render centred(spot)}
 			{@render stacking()}
 		</p>
 	{/if}
@@ -95,8 +98,13 @@
 	{#if 'midpoint' in spot}
 		on both the left and right of the hoop, with every midpoint {spot.midpoint.toFixed(1)} cm above the butt.
 	{:else}
-		centred on {spot.hour} o'clock.
+		{@render centred(spot)}
 	{/if}
+{/snippet}
+
+{#snippet centred(spot: CentredHoopSpot | BumperGuardSpot)}
+	centred on {spot.hour} o'clock{#if spansTip(racquet, spot)}, so that it runs from 10 to 2 o'clock
+		across the tip{/if}.
 {/snippet}
 
 <article aria-labelledby={id}>
@@ -114,7 +122,7 @@
 	{/if}
 
 	<ul>
-		{#each suggestion.spots as spot (spot.zone)}
+		{#each suggestion.spots as spot (spotName(spot))}
 			<li>
 				<h4>{spotName(spot)}</h4>
 				{#if spot.zone === 'handle'}
@@ -128,7 +136,7 @@
 						lead and silicone together.
 					</p>
 				{:else if spot.zone === 'bumper-guard'}
-					{@render bumperGuardTape(stripsToCut(spot))}
+					{@render bumperGuardTape(spot, stripsToCut(spot))}
 				{:else}
 					{@render insideHoopTape(spot, stripsToCut(spot))}
 				{/if}

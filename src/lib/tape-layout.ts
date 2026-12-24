@@ -1,17 +1,16 @@
 import {
-	BUMPER_GUARD_END,
 	CUT_LENGTH_STEP,
 	FILL,
 	HANDLE,
-	MAX_HOOP_STRIP_LENGTH,
 	MIDPOINT_STEP,
 	STACK
 } from './assumptions';
 import {
 	clockHeight,
+	distanceAlong,
 	insideOutline,
+	longestCentredStrip,
 	longestPairStrip,
-	longestTipStrip,
 	outsideOutline,
 	type Hour
 } from './hoop-geometry';
@@ -20,6 +19,7 @@ import type {
 	ButtCapSpot,
 	Frame,
 	HandleSpot,
+	HoopSpot,
 	InsideHoopSpot,
 	Stacks
 } from './specs-calculator';
@@ -62,17 +62,16 @@ function buildableRows(longest: number): Stacks[] {
 
 /** Every spot at a clock position inside the hoop that can be cut and placed with a ruler. */
 export function buildableInsideHoopSpots(frame: Frame, hour: Hour): InsideHoopSpot[] {
+	const outline = insideOutline(frame.length, frame.hoop);
 	if (hour === 12 || hour === 6) {
-		return buildableRows(MAX_HOOP_STRIP_LENGTH).map((stacks) => ({
+		return buildableRows(longestCentredStrip(outline)).map((stacks) => ({
 			zone: 'inside-hoop',
 			hour,
 			...stacks
 		}));
 	}
-	const outline = insideOutline(frame.length, frame.hoop);
 	const midpoint = roundTo(MIDPOINT_STEP, clockHeight(outline, hour));
-	const longest = Math.min(MAX_HOOP_STRIP_LENGTH, longestPairStrip(outline, midpoint));
-	return buildableRows(longest).map((stacks) => ({
+	return buildableRows(longestPairStrip(outline, midpoint)).map((stacks) => ({
 		zone: 'inside-hoop',
 		hour,
 		...stacks,
@@ -86,13 +85,29 @@ export function buildableInsideHoopSpots(frame: Frame, hour: Hour): InsideHoopSp
  */
 export function buildableBumperGuardSpots(frame: Frame): BumperGuardSpot[] {
 	const outline = outsideOutline(frame.length, frame.hoop);
-	const longest = Math.min(MAX_HOOP_STRIP_LENGTH, longestTipStrip(outline, BUMPER_GUARD_END));
-	return buildableStacks(longest).map((layers) => ({
+	return buildableStacks(longestCentredStrip(outline)).map((layers) => ({
 		zone: 'bumper-guard',
 		hour: 12,
 		rows: 1,
 		layers
 	}));
+}
+
+/** The distance along the inside of the hoop between the midpoints of two spots, on one side. */
+export function distanceBetween(frame: Frame, a: InsideHoopSpot, b: InsideHoopSpot): number {
+	const outline = insideOutline(frame.length, frame.hoop);
+	const [higher, lower] = [a, b]
+		.map((spot) => ('midpoint' in spot ? spot.midpoint : clockHeight(outline, spot.hour)))
+		.sort((x, y) => y - x);
+	return distanceAlong(outline, higher, lower);
+}
+
+/** Whether tape centred on the tip is as long as fits between 10 and 2 o'clock. */
+export function spansTip(frame: Frame, spot: HoopSpot): boolean {
+	if (spot.hour !== 12) return false;
+	const outlineOf = spot.zone === 'bumper-guard' ? outsideOutline : insideOutline;
+	const longest = longestCentredStrip(outlineOf(frame.length, frame.hoop));
+	return spot.layers[0] + CUT_LENGTH_STEP > longest;
 }
 
 /** Every handle spot that can be cut and placed with a ruler and stays within the handle. */

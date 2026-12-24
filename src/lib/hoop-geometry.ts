@@ -124,7 +124,15 @@ export function longestPairStrip(outline: Outline, midpoint: number): number {
 	return 2 * Math.min(curveLength(outline, 0, angle), curveLength(outline, angle, Math.PI));
 }
 
-/** The longest strip centred on the tip that doesn't go past an hour on either side. */
-export function longestTipStrip(outline: Outline, hour: Hour): number {
-	return 2 * curveLength(outline, 0, angleAt(outline, clockHeight(outline, hour)));
+/**
+ * The longest strip centred on the tip that stays between 10 and 2 o'clock. An ellipse is the same
+ * at both ends, so also the longest centred on 6 o'clock that stays between 8 and 4.
+ */
+export function longestCentredStrip(outline: Outline): number {
+	return 2 * curveLength(outline, 0, angleAt(outline, clockHeight(outline, 2)));
+}
+
+/** The distance along the curve between two heights on the same side of the hoop. */
+export function distanceAlong(outline: Outline, higher: number, lower: number): number {
+	return curveLength(outline, angleAt(outline, higher), angleAt(outline, lower));
 }

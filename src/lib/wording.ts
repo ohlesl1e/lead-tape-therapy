@@ -11,12 +11,14 @@ const CLOCK_LABELS: Record<Hour, string> = {
 	6: "6 o'clock"
 };
 
-/** Names a suggestion after its hoop position, which is what sets it apart from the others. */
+/** Names a suggestion after its hoop positions, which are what set it apart from the others. */
 export function suggestionName(spots: Spot[]): string {
-	for (const spot of spots) {
+	const positions = spots.flatMap((spot) => {
 		if (spot.zone === 'inside-hoop') return CLOCK_LABELS[spot.hour];
 		if (spot.zone === 'bumper-guard') return `${CLOCK_LABELS[spot.hour]}, under the bumper guard`;
-	}
+		return [];
+	});
+	if (positions.length > 0) return positions.join(' + ');
 	if (spots.length > 1) return 'Handle and butt cap';
 	return spots[0].zone === 'handle' ? 'Handle only' : 'Butt cap only';
 }

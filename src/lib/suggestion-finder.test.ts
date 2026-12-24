@@ -26,13 +26,19 @@ function suggest(target: ChangeableSpecs, allowed?: AllowedZones): Suggestion[] 
 const usesBumperGuard = ({ spots }: Suggestion) =>
 	spots.some(({ zone }) => zone === 'bumper-guard');
 
-/** The hoop position a suggestion uses, or undefined if it leaves the hoop alone. */
-function positionOf({ spots }: Suggestion): Hour | 'bumper guard' | undefined {
-	const hoop = spots.find(
+/** The hoop positions a suggestion uses, such as '12 + 3'. Empty if it leaves the hoop alone. */
+function combinationOf({ spots }: Suggestion): string {
+	return hoopSpotsOf(spots)
+		.map((spot) => (spot.zone === 'bumper-guard' ? 'bumper guard' : spot.hour))
+		.join(' + ');
+}
+
+const hoopSpotsOf = (spots: Spot[]) =>
+	spots.filter(
 		(spot): spot is HoopSpot => spot.zone === 'inside-hoop' || spot.zone === 'bumper-guard'
 	);
-	return hoop?.zone === 'bumper-guard' ? 'bumper guard' : hoop?.hour;
-}
+
+const isMatch = ({ misses }: Suggestion) => misses.length === 0;
 
 describe('a target reachable with known spots', () => {
 	const centred = (hour: 12 | 6, rows: 1 | 2, ...layers: number[]): Spot => ({
@@ -66,6 +72,16 @@ describe('a target reachable with known spots', () => {
 		{ name: "6 o'clock and handle", spots: [centred(6, 1, 20), handle(2, 8, 12)] },
 		{ name: 'two rows, and handle', spots: [pair(3, 51.6, 2, 16), handle(4, 12, 9)] },
 		{ name: 'stacks only', spots: [pair(4, 45.2, 2, 19, 17, 15)] },
+		{ name: 'a strip from 10 to 2 across the tip', spots: [centred(12, 1, 31), handle(4, 12, 9)] },
+		{
+			name: 'tip, 10 and 2, and handle',
+			spots: [centred(12, 2, 12), pair(2, 57.9, 2, 12), handle(8, 12, 9)]
+		},
+		{ name: 'tip, 3 and 9, and butt cap', spots: [centred(12, 2, 20), pair(3, 51.6, 2, 20), fill(12)] },
+		{
+			name: 'three hoop positions',
+			spots: [centred(12, 2, 14, 12), pair(3, 51.6, 2, 12, 10), centred(6, 2, 14, 12)]
+		},
 		{ name: 'handle only', spots: [handle(6, 10, 7.5)] },
 		{ name: 'butt cap only', spots: [fill(20)] },
 		{ name: 'tip and butt cap', spots: [centred(12, 1, 15), fill(9.5)] },
@@ -81,13 +97,12 @@ describe('a target reachable with known spots', () => {
 		expect(suggestion.spots.length).toBeLessThanOrEqual(spots.length);
 	});
 
-	test('is matched by stacks when it needs far more tape than single strips hold', () => {
-		const heavier: Racquet = { ...racquet, specs: { weight: 300, balance: 31, swingweight: 290 } };
-		const target = { weight: 320, balance: 32.5, swingweight: 331 };
-		const outcome = findSuggestions(heavier, target, tape);
-		const [best] = 'suggestions' in outcome ? outcome.suggestions : [];
+	test('is matched by stacks when it needs far more tape than single layers hold', () => {
+		// Two rows all the way round the inside and one under the bumper guard come to about 21 g.
+		const target = resultingSpecs(racquet, [pair(3, 51.6, 2, 44, 42, 40)], tape);
+		const [best] = suggest(target);
 		expect(best.misses).toEqual([]);
-		expect(best.spots[0]).toMatchObject({ rows: 2, layers: { length: 3 } });
+		expect(Math.max(...best.spots.map((spot) => stripsToCut(spot).length))).toBe(3);
 	});
 
 	test('is matched with no more handle strips than it needs', () => {
@@ -120,17 +135,64 @@ describe('switching off the butt cap', () => {
 	});
 });
 
-describe('comparing hoop positions', () => {
-	test('gives the best for each, matches before near misses', () => {
-		// The weight allows 4 g at most, and the swingweight needs at least 9 kg·cm². Near the top of
-		// the hoop, inside it or under the bumper guard, 4 g adds that much. At 3 and 9 it doesn't.
-		const suggestions = suggest({ weight: 303, balance: 32.3, swingweight: 310 });
-		expect(suggestions.map(positionOf).slice(0, 3).sort()).toEqual([12, 2, 'bumper guard'].sort());
-		expect(suggestions.map(positionOf).slice(3).sort()).toEqual([3, 4]);
-		const missCounts = suggestions.map(({ misses }) => misses.length);
-		expect(missCounts[0]).toBe(0);
-		expect(missCounts.at(-1)).toBeGreaterThan(0);
-		expect(missCounts.lastIndexOf(0)).toBeLessThan(missCounts.findIndex((count) => count > 0));
+describe('comparing combinations of hoop positions', () => {
+	const targets: ChangeableSpecs[] = [
+		{ weight: 303, balance: 32.3, swingweight: 310 },
+		{ weight: 312, balance: 31.5, swingweight: 303 },
+		{ weight: 330, balance: 33, swingweight: 345 },
+		{ weight: 330, balance: 30, swingweight: 306 },
+		{ weight: 340, balance: 32, swingweight: 305 },
+		{ weight: 370, balance: 36, swingweight: 420 }
+	];
+
+	test.each(targets)('gives each combination one card, matches first: %o', (target) => {
+		const suggestions = suggest(target);
+		expect(suggestions.length).toBeLessThanOrEqual(5);
+		expect(new Set(suggestions.map(combinationOf)).size).toBe(suggestions.length);
+		const matches = suggestions.map(isMatch);
+		expect(matches).toEqual([...matches].sort((a, b) => Number(b) - Number(a)));
+	});
+
+	test.each(targets)('never uses more than three spots, or the tip twice: %o', (target) => {
+		for (const { spots } of suggest(target)) {
+			expect(spots.length).toBeLessThanOrEqual(3);
+			expect(hoopSpotsOf(spots).filter(({ hour }) => hour === 12).length).toBeLessThanOrEqual(1);
+		}
+	});
+
+	test('never overlaps tape inside the hoop', () => {
+		// The inside is a circle of radius 9 cm, so each hour is 9 × π/6 = 4.712 cm along the curve.
+		const round: Racquet = { ...racquet, hoop: { length: 20, width: 20 } };
+		let compared = 0;
+		for (const target of targets) {
+			const outcome = findSuggestions(round, target, tape);
+			for (const { spots } of 'suggestions' in outcome ? outcome.suggestions : []) {
+				const inside = hoopSpotsOf(spots).filter(({ zone }) => zone === 'inside-hoop');
+				for (let i = 1; i < inside.length; i++) {
+					const [a, b] = [inside[i - 1], inside[i]];
+					const room = ((b.hour - (a.hour % 12)) * 9 * Math.PI) / 6;
+					// Midpoints are rounded to the millimetre.
+					expect((a.layers[0] + b.layers[0]) / 2).toBeLessThanOrEqual(room + 0.1);
+					compared++;
+				}
+			}
+		}
+		expect(compared).toBeGreaterThan(0);
+	});
+
+	test('keeps a place for several positions when single ones would take them all', () => {
+		// With two spots each, five single positions match this and come before any three spots.
+		const suggestions = suggest({ weight: 312, balance: 31.5, swingweight: 303 }, { buttCap: false });
+		const counts = suggestions.map(({ spots }) => hoopSpotsOf(spots).length);
+		expect(counts).toEqual([1, 1, 1, 1, 2]);
+		expect(suggestions.every(isMatch)).toBe(true);
+	});
+
+	test('does not add a token strip to make a combination', () => {
+		for (const { spots } of targets.flatMap((target) => suggest(target))) {
+			const hoop = hoopSpotsOf(spots);
+			if (hoop.length > 1) expect(Math.min(...hoop.map((s) => s.layers[0]))).toBeGreaterThanOrEqual(5);
+		}
 	});
 
 	test('puts fewer spots first among equal matches', () => {
@@ -147,42 +209,29 @@ describe('comparing hoop positions', () => {
 	});
 
 	test('puts fewer layers first among equal matches with the same number of spots', () => {
-		// The tip needs a second layer. Under the bumper guard there is only one row, so it needs a
-		// third, and comes last even though it takes the fewest strips.
-		const matches = suggest({ weight: 307, balance: 32.2, swingweight: 314 }).filter(
-			({ misses }) => misses.length === 0
-		);
-		const layerCounts = matches.map(({ spots }) => Math.max(...spots.map((s) => stripsToCut(s).length)));
-		expect(matches.map(positionOf)).toEqual([2, 12, 'bumper guard']);
-		expect(matches.map(({ spots }) => spots.length)).toEqual([2, 2, 2]);
-		expect(layerCounts).toEqual([1, 2, 3]);
+		// Alone, the tip has room for this in two single rows. The one row under the bumper guard needs
+		// a second layer, so it comes last even though it takes no more strips.
+		const matches = suggest({ weight: 304, balance: 32.4, swingweight: 312 })
+			.filter(isMatch)
+			.filter(({ spots }) => spots.length === 1);
+		expect(matches.map(combinationOf).sort()).toEqual(['12', '2', 'bumper guard']);
+		expect(combinationOf(matches[2])).toBe('bumper guard');
+		expect(matches.map(({ spots }) => stripsToCut(spots[0]).length)).toEqual([1, 1, 2]);
 	});
 
 	test('still offers hoop positions when the hoop can be left alone', () => {
-		// All five hoop positions can match this too, but there are never more than five suggestions.
 		const suggestions = suggest({ weight: 303, balance: 31.8, swingweight: 301 });
 		expect(suggestions).toHaveLength(5);
-		expect(suggestions.every(({ misses }) => misses.length === 0)).toBe(true);
-		const positions = suggestions.map(positionOf);
-		expect(positions[0]).toBeUndefined();
-		expect(new Set(positions).size).toBe(5);
+		expect(suggestions.every(isMatch)).toBe(true);
+		expect(suggestions.map(combinationOf).indexOf('')).toBe(0);
 	});
 
 	test('leaves out hoop positions where tape only does harm', () => {
 		// The swingweight is already too high, and hoop tape raises it far more than handle strips do.
 		const suggestions = suggest({ weight: 306, balance: 31.55, swingweight: 298 });
-		expect(suggestions.map(positionOf)).toEqual([undefined]);
+		expect(suggestions.map(combinationOf)).toEqual(['']);
 	});
 
-	test('keeps every pair off the centreline on a small hoop', () => {
-		// Inside a round hoop of radius 9 cm, a pair at 10 and 2 can be 18.85 cm at most.
-		const small: Racquet = { ...racquet, hoop: { length: 20, width: 20 } };
-		const outcome = findSuggestions(small, { weight: 360, balance: 37, swingweight: 400 }, tape);
-		const pairs = 'suggestions' in outcome ? outcome.suggestions.flatMap(({ spots }) => spots) : [];
-		expect(pairs.filter((spot) => spot.zone === 'inside-hoop' && spot.hour === 2)).toMatchObject([
-			{ rows: 2, layers: [18.5, 16.5, 14.5] }
-		]);
-	});
 });
 
 describe('under the bumper guard', () => {
@@ -206,16 +255,15 @@ describe('under the bumper guard', () => {
 		}
 	])('finds a match when there is one: $name', ({ spots }) => {
 		const found = suggest(resultingSpecs(racquet, spots, tape)).filter(usesBumperGuard);
-		expect(found).toHaveLength(1);
+		expect(found.length).toBeGreaterThan(0);
 		expect(found[0].misses).toEqual([]);
 		expect(found[0].spots.length).toBeLessThanOrEqual(spots.length);
 	});
 
-	test('always has a place, even when five others rank higher', () => {
-		// Every position inside the hoop can match this with two spots, and so would the tip have.
+	test('gets no place ahead of better suggestions', () => {
 		const suggestions = suggest({ weight: 306, balance: 31.9, swingweight: 303 });
-		expect(suggestions.map(positionOf)).toEqual([6, 4, 3, 2, 'bumper guard']);
-		expect(suggestions.every(({ misses }) => misses.length === 0)).toBe(true);
+		expect(suggestions.map(combinationOf).slice(0, 4)).toEqual(['6', '4', '3', '2']);
+		expect(suggestions.some(usesBumperGuard)).toBe(false);
 	});
 });
 
@@ -238,10 +286,8 @@ describe('a target out of reach', () => {
 		// The fullest stacks still leave the balance too low. Handle strips would add some of the
 		// missing weight, but pull the balance lower still.
 		for (const suggestion of suggest({ weight: 370, balance: 36, swingweight: 420 })) {
-			const rows = usesBumperGuard(suggestion) ? 1 : 2;
-			expect(positionOf(suggestion)).toBeDefined();
-			expect(suggestion.spots).toMatchObject([{ rows, layers: [20, 18, 16] }]);
-			expect(suggestion.misses).toEqual(['weight', 'balance', 'swingweight']);
+			expect(suggestion.spots).toEqual(hoopSpotsOf(suggestion.spots));
+			expect(suggestion.misses).toContain('balance');
 		}
 	});
 });
@@ -282,10 +328,8 @@ describe('why a target is out of reach', () => {
 	});
 
 	test.each([
-		// 40 g around 55 cm, but the fullest stacks at one position hold 21.6 g.
-		{ weight: 340, balance: 33.8, swingweight: 371 },
 		// Exactly, this needs 317.4, but 19 g around 46 cm comes within tolerance of all three. It
-		// would have to be bunched closer together than strips of 20 cm at most allow.
+		// would have to be bunched closer together than stacks and handle strips allow.
 		{ weight: 320, balance: 32, swingweight: 314 }
 	])('tape somewhere could do it, but not in this layout: %o', (target) => {
 		expect(reachOf(target)).toEqual({ kind: 'beyond-this-layout' });

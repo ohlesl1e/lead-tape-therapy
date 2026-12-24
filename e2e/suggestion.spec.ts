@@ -34,7 +34,7 @@ test('a player enters specs and compares suggestions', async ({ page }) => {
 	await expect(cards).toHaveCount(5);
 	await expect(report).not.toContainText('Butt cap');
 
-	const pair = report.getByRole('article', { name: "3 and 9 o'clock" });
+	const pair = report.getByRole('article', { name: "3 and 9 o'clock", exact: true });
 	await expect(pair).toContainText('This matches your target');
 	const hoop = pair.getByRole('listitem').filter({ hasText: 'Inside of the hoop' });
 	await expect(hoop).toContainText(/Cut 2 strips, each \d+(\.5)? cm long/);
@@ -50,21 +50,15 @@ test('a player enters specs and compares suggestions', async ({ page }) => {
 	await expect(weight.getByRole('cell').first()).toHaveText('312.0');
 	await expect(weight.getByRole('cell').nth(1)).toHaveText(/^31[123]\.\d$/);
 
-	const bumperGuard = report.getByRole('article', {
-		name: "Tip, 12 o'clock, under the bumper guard"
-	});
-	await expect(bumperGuard).toContainText(
-		'Needs the strings out. Save this for a restring, and tape under the bumper guard before stringing.'
-	);
-	await expect(report.getByText('Needs the strings out')).toHaveCount(1);
-	const outside = bumperGuard.getByRole('listitem').filter({ hasText: 'Under the bumper guard' });
-	await expect(outside).toContainText(/Cut 1 strip, \d+(\.5)? cm long/);
-	await expect(outside).toContainText("on the outside of the hoop, centred on 12 o'clock");
-	await expect(outside).not.toContainText(/rows?\b|inside/i);
-
 	const bottom = report.getByRole('article', { name: "6 o'clock", exact: true });
-	await expect(bottom).toContainText(/Cut 2 strips, each \d+(\.5)? cm long/);
-	await expect(bottom).toContainText('Stick one strip in each row centred on 6 o\'clock');
+	await expect(bottom).toContainText(/Cut 1 strip, \d+(\.5)? cm long/);
+	await expect(bottom).toContainText("centred on 6 o'clock");
+
+	// Several hoop positions together get a card too, with instructions for each.
+	const combined = report.getByRole('article', { name: / \+ / });
+	await expect(combined).toHaveCount(1);
+	await expect(combined).toContainText('This matches your target');
+	await expect(combined.getByRole('heading', { level: 4, name: /^Inside of the hoop/ })).toHaveCount(2);
 
 	const spotWeights = pair.getByRole('table', { name: 'Each spot as a point weight' });
 	await expect(spotWeights).toBeHidden();
@@ -77,10 +71,45 @@ test('a player enters specs and compares suggestions', async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
 	expect(await sidewaysOverflow(page)).toBe(0);
 
-	// A heavier target takes stacks, and not every position can match it.
-	await target.getByLabel('Weight (g)').fill('318');
-	await target.getByLabel('Balance').fill('32');
-	await target.getByLabel('Swingweight').fill('316');
+	// A strip can run right across the tip, inside the hoop or under the bumper guard.
+	await target.getByLabel('Weight (g)').fill('303');
+	await target.getByLabel('Balance').fill('32.3');
+	await target.getByLabel('Swingweight').fill('310');
+	await target.getByLabel('Swingweight').press('Enter');
+
+	const tip = report.getByRole('article', { name: "Tip, 12 o'clock", exact: true });
+	await expect(tip).toContainText('Cut 1 strip, 31 cm long');
+	await expect(tip).toContainText(
+		/centred on 12 o'clock, so that it runs from 10 to 2 o'clock\s+across the tip\./
+	);
+
+	const bumperGuard = report.getByRole('article', {
+		name: "Tip, 12 o'clock, under the bumper guard",
+		exact: true
+	});
+	await expect(bumperGuard).toContainText(
+		'Needs the strings out. Save this for a restring, and tape under the bumper guard before stringing.'
+	);
+	const outside = bumperGuard.getByRole('listitem').filter({ hasText: 'Under the bumper guard' });
+	await expect(outside).toContainText(/Cut 1 strip, \d+(\.5)? cm long/);
+	await expect(outside).toContainText("on the outside of the hoop, centred on 12 o'clock.");
+	await expect(outside).not.toContainText(/rows?\b|inside/i);
+
+	await target.getByLabel('Weight (g)').fill('304');
+	await target.getByLabel('Balance').fill('32.4');
+	await target.getByLabel('Swingweight').fill('312');
+	await target.getByLabel('Swingweight').press('Enter');
+	const singleStack = bumperGuard.getByRole('listitem').filter({ hasText: 'Make 1 stack' });
+	await expect(singleStack.getByRole('list').getByRole('listitem')).toHaveText([
+		/^Layer 1, against the frame: 1 strip, \d+(\.5)? cm long$/,
+		/^Layer 2: 1 strip, \d+(\.5)? cm long$/
+	]);
+	await expect(singleStack).toContainText("on the outside of the hoop, centred on 12 o'clock");
+
+	// A heavier target takes stacks.
+	await target.getByLabel('Weight (g)').fill('330');
+	await target.getByLabel('Balance').fill('33');
+	await target.getByLabel('Swingweight').fill('345');
 	await page.getByRole('button', { name: 'Suggest tape' }).press('Enter');
 
 	await expect(pair).toContainText('This matches your target');
@@ -93,16 +122,6 @@ test('a player enters specs and compares suggestions', async ({ page }) => {
 	);
 	await expect(layers.last()).toHaveText(/^Layer 2: 4 strips, each \d+(\.5)? cm long, 1 for each stack$/);
 	expect((await stack.innerText()).match(/51\.6 cm above the butt/g)).toHaveLength(1);
-
-	const singleStack = bumperGuard.getByRole('listitem').filter({ hasText: 'Make 1 stack' });
-	await expect(singleStack.getByRole('list').getByRole('listitem')).toHaveText([
-		/^Layer 1, against the frame: 1 strip, \d+(\.5)? cm long$/,
-		/^Layer 2: 1 strip, \d+(\.5)? cm long$/,
-		/^Layer 3: 1 strip, \d+(\.5)? cm long$/
-	]);
-	await expect(singleStack).toContainText("on the outside of the hoop, centred on 12 o'clock");
-
-	await expect(cards.last()).toContainText('Near miss. This misses on');
 	expect(await sidewaysOverflow(page)).toBe(0);
 
 	// This one needs the butt cap, so the report points to the switch.
@@ -110,6 +129,7 @@ test('a player enters specs and compares suggestions', async ({ page }) => {
 	await target.getByLabel('Balance').fill('30');
 	await target.getByLabel('Swingweight').fill('306');
 	await target.getByLabel('Swingweight').press('Enter');
+	await expect(cards.first()).toContainText('Near miss. This misses on');
 	await expect(report).toContainText('The butt cap is switched off. Switching it on may help.');
 
 	// Switching the butt cap back on clears the report, so it never disagrees with the form.
@@ -133,7 +153,4 @@ test('a player enters specs and compares suggestions', async ({ page }) => {
 		'This matches your target'
 	);
 
-	const tip = report.getByRole('article', { name: "Tip, 12 o'clock", exact: true });
-	await expect(tip).toContainText(/Cut 1 strip, \d+(\.5)? cm long/);
-	await expect(tip).toContainText("centred on 12 o'clock");
 });
