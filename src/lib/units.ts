@@ -10,7 +10,10 @@ const CM_PER_POINT = CM_PER_INCH / 8;
 
 /** One unit for each kind of measurement, for both current and target specs. */
 export interface Units {
+	/** Of the whole racquet. */
 	length: 'in' | 'cm';
+	/** Of the hoop's length and width. */
+	hoop: 'in' | 'cm';
 	weight: 'g' | 'oz';
 	balance: 'cm' | 'in' | 'points';
 	swingweight: 'kg·cm²';
@@ -20,6 +23,7 @@ export type Unit = Units[Kind];
 
 export const DEFAULT_UNITS: Units = {
 	length: 'in',
+	hoop: 'cm',
 	weight: 'g',
 	balance: 'cm',
 	swingweight: 'kg·cm²'
@@ -44,6 +48,7 @@ const UNITS: Record<Unit, UnitFacts> = {
 
 const CHOICES: { [K in Kind]: Units[K][] } = {
 	length: ['in', 'cm'],
+	hoop: ['cm', 'in'],
 	weight: ['g', 'oz'],
 	balance: ['cm', 'in', 'points'],
 	swingweight: ['kg·cm²']

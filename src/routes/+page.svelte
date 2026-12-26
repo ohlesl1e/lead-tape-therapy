@@ -102,12 +102,18 @@
 				These apply to both current and target specs. Changing one converts what you've entered.
 				Results are always in grams and cm.
 			</p>
-			<div class="fields">
+			<div class="fields units">
 				<UnitSelect
 					kind="length"
 					label="Length unit"
 					unit={units.length}
 					onchoose={(unit) => chooseUnit('length', unit)}
+				/>
+				<UnitSelect
+					kind="hoop"
+					label="Hoop unit"
+					unit={units.hoop}
+					onchoose={(unit) => chooseUnit('hoop', unit)}
 				/>
 				<UnitSelect
 					kind="weight"
@@ -317,6 +323,10 @@
 		grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
 		gap: 0.75rem 1rem;
 		margin-top: 0.5rem;
+	}
+	/* Narrow enough for all four in a row, or two by two on most phones. */
+	.units {
+		grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
 	}
 	.checkbox {
 		display: flex;

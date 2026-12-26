@@ -192,11 +192,13 @@ test('a player chooses units and gets help with entries', async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
 	await page.goto('/');
 	const lengthUnit = page.getByLabel('Length unit');
+	const hoopUnit = page.getByLabel('Hoop unit');
 	const weightUnit = page.getByLabel('Weight unit');
 	const balanceUnit = page.getByLabel('Balance unit');
 	const suggest = page.getByRole('button', { name: 'Suggest tape' });
 	await expect(suggest).toBeEnabled();
 	await expect(lengthUnit).toHaveValue('in');
+	await expect(hoopUnit).toHaveValue('cm');
 	await expect(weightUnit).toHaveValue('g');
 	await expect(balanceUnit).toHaveValue('cm');
 	const current = page.getByRole('group', { name: 'Current specs' });
@@ -235,6 +237,20 @@ test('a player chooses units and gets help with entries', async ({ page }) => {
 	await expect(field(current, 'Balance')).toHaveValue('12.5');
 	await balanceUnit.selectOption('cm');
 	await expect(field(target, 'Balance')).toHaveValue('35.56');
+
+	// The hoop has its own unit, apart from the racquet's length.
+	const hoopLength = page.getByLabel('Hoop length');
+	const hoopWidth = page.getByLabel('Hoop width');
+	await hoopLength.fill('34.29');
+	await hoopWidth.fill('25.4');
+	await lengthUnit.selectOption('cm');
+	await expect(length).toHaveValue('68.58');
+	await expect(hoopLength).toHaveValue('34.29');
+	await lengthUnit.selectOption('in');
+	await hoopUnit.selectOption('in');
+	await expect(hoopLength).toHaveValue('13.5');
+	await expect(hoopWidth).toHaveValue('10');
+	await expect(length).toHaveValue('27');
 
 	// Each problem is explained beside its field, in the chosen units.
 	await length.fill('68.58');

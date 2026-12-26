@@ -21,8 +21,8 @@ interface Field {
 
 export const FIELDS = {
 	length: { kind: 'length', name: 'racquet length', min: 48, max: 74 },
-	hoopLength: { kind: 'length', name: 'hoop length', min: 25, max: 42 },
-	hoopWidth: { kind: 'length', name: 'hoop width', min: 18, max: 35 },
+	hoopLength: { kind: 'hoop', name: 'hoop length', min: 25, max: 42 },
+	hoopWidth: { kind: 'hoop', name: 'hoop width', min: 18, max: 35 },
 	currentWeight: { kind: 'weight', name: 'weight', min: 100, max: 500 },
 	currentBalance: { kind: 'balance', name: 'balance', min: 16, max: 45 },
 	currentSwingweight: { kind: 'swingweight', name: 'swingweight', min: 50, max: 500 },
