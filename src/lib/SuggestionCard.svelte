@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { STACK } from './assumptions';
+	import RacquetDiagram from './RacquetDiagram.svelte';
 	import SpecsTable from './SpecsTable.svelte';
 	import {
 		pointWeight,
@@ -167,6 +168,8 @@
 				</li>
 			{/each}
 		</ul>
+
+		<RacquetDiagram frame={racquet} spots={suggestion.spots} />
 
 		<SpecsTable
 			caption="Specs with this suggestion"

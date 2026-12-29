@@ -15,14 +15,15 @@ import {
 	outsideOutline,
 	type Hour
 } from './hoop-geometry';
-import type {
-	BumperGuardSpot,
-	ButtCapSpot,
-	Frame,
-	HandleSpot,
-	HoopSpot,
-	InsideHoopSpot,
-	PairedHoopSpot
+import {
+	hoopLine,
+	type BumperGuardSpot,
+	type ButtCapSpot,
+	type Frame,
+	type HandleSpot,
+	type HoopSpot,
+	type InsideHoopSpot,
+	type PairedHoopSpot
 } from './specs-calculator';
 
 /** Every multiple of step from low to high, without accumulating rounding errors. */
@@ -114,15 +115,14 @@ export function buildableBumperGuardSpots(frame: Frame): BumperGuardSpot[] {
 
 /** The distance along the inside of the hoop from the tip to a spot's midpoint, on one side. */
 export function midpointFromTip(frame: Frame, spot: InsideHoopSpot): number {
-	const outline = insideOutline(frame.length, frame.hoop);
-	return distanceFromTip(outline, 'midpoint' in spot ? spot.midpoint : clockHeight(outline, spot.hour));
+	const { outline, midpoint } = hoopLine(frame, spot);
+	return distanceFromTip(outline, midpoint);
 }
 
 /** Whether tape centred on the tip is as long as fits between 10 and 2 o'clock. */
 export function spansTip(frame: Frame, spot: HoopSpot): boolean {
 	if (spot.hour !== 12) return false;
-	const outlineOf = spot.zone === 'bumper-guard' ? outsideOutline : insideOutline;
-	const longest = longestCentredStrip(outlineOf(frame.length, frame.hoop));
+	const longest = longestCentredStrip(hoopLine(frame, spot).outline);
 	return spot.layers[0] + CUT_LENGTH_STEP > longest;
 }
 

@@ -8,6 +8,7 @@ import {
 	longestPairStrip,
 	outsideOutline,
 	straightStrip,
+	stripCurve,
 	type Outline
 } from './hoop-geometry';
 
@@ -133,6 +134,45 @@ describe('hoop strip', () => {
 		expect(heights[0]).toBeLessThan(ellipse.tipHeight);
 		expect(heights).toEqual([...heights].sort((a, b) => b - a));
 		expect(new Set(heights).size).toBe(heights.length);
+	});
+});
+
+describe('where a strip lies', () => {
+	const circle: Outline = { tipHeight: 60, halfLength: 10, halfWidth: 10, squareness: 2 };
+
+	test("a quarter of a circular hoop centred on 3 o'clock ends 45 degrees either way", () => {
+		const curve = stripCurve(circle, 50, 5 * Math.PI);
+		expect(curve[0].across).toBeCloseTo(10 * Math.SQRT1_2, 4);
+		expect(curve[0].height).toBeCloseTo(50 + 10 * Math.SQRT1_2, 4);
+		expect(curve.at(-1)!.across).toBeCloseTo(10 * Math.SQRT1_2, 4);
+		expect(curve.at(-1)!.height).toBeCloseTo(50 - 10 * Math.SQRT1_2, 4);
+	});
+
+	test('beside the outline it ends level with the same strip on it', () => {
+		// On a circle 1 cm bigger, at the same angles.
+		const curve = stripCurve(circle, 60, 5 * Math.PI, 1);
+		expect(curve[0].across).toBeCloseTo(-11 * Math.SQRT1_2, 4);
+		expect(curve[0].height).toBeCloseTo(50 + 11 * Math.SQRT1_2, 4);
+		expect(curve.at(-1)!.across).toBeCloseTo(11 * Math.SQRT1_2, 4);
+	});
+
+	test.each([
+		{ shape: 'standard', outline: ellipse },
+		{ shape: 'isometric', outline: isometric }
+	])('it is as long as it was cut, along a $shape outline', ({ outline }) => {
+		for (const [midpoint, length] of [[67.58, 31], [57.9, 20], [51.58, 44], [35.58, 0.5]]) {
+			const curve = stripCurve(outline, midpoint, length);
+			let total = 0;
+			for (let i = 1; i < curve.length; i++) {
+				const [from, to] = [curve[i - 1], curve[i]];
+				total += Math.hypot(to.across - from.across, to.height - from.height);
+			}
+			expect(total).toBeCloseTo(length, 1);
+			for (const { across, height } of curve) {
+				const up = Math.abs((height - 51.58) / 16) ** outline.squareness;
+				expect(up + Math.abs(across / 12) ** outline.squareness).toBeCloseTo(1, 6);
+			}
+		}
 	});
 });
 

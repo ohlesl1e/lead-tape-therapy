@@ -425,3 +425,71 @@ test('a player describes the hoop by head size or measurements', async ({ page }
 	await expect(report.getByRole('article').first()).toContainText('Match');
 	expect(await sidewaysOverflow(page)).toBe(0);
 });
+
+test('each suggestion has a diagram with its tape to scale', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await page.goto('/');
+	await page.getByLabel('Racquet length').fill('27');
+	await page.getByLabel('Hoop length').fill('34');
+	await page.getByLabel('Hoop width').fill('26');
+	await page.getByRole('radio', { name: /^Isometric/ }).check();
+	const current = page.getByRole('group', { name: 'Current specs' });
+	const target = page.getByRole('group', { name: 'Target specs' });
+	const report = page.getByRole('region', { name: 'Suggestions' });
+	const fill = async (group: Locator, weight: string, balance: string, swingweight: string) => {
+		await group.getByLabel('Weight (g)').fill(weight);
+		await group.getByLabel('Balance').fill(balance);
+		await group.getByLabel('Swingweight').fill(swingweight);
+	};
+	/** Compares the drawing in a card with its instructions, in cm. */
+	const checkDrawing = async (card: Locator) => {
+		const diagram = card.getByRole('img', { name: /^Diagram of the racquet .* an isometric hoop/ });
+		await expect(diagram).toBeVisible();
+		await expect(card.locator('figcaption')).not.toContainText(/\d\s*cm/);
+		await expect(diagram.locator('text')).toHaveCount(0);
+		const drawn = await diagram.locator('path[data-zone]').evaluateAll((paths) =>
+			paths.map((path) => ({
+				zone: path.getAttribute('data-zone'),
+				length: (path as SVGPathElement).getTotalLength()
+			}))
+		);
+		const zones = { Handle: 'handle', 'Bumper guard': 'bumper-guard' } as Record<string, string>;
+		let strips = 0;
+		for (const text of await card.locator('.brief li').allInnerTexts()) {
+			const [place, cuts] = text.split(': ');
+			const zone = zones[place] ?? 'inside-hoop';
+			for (const [, count, length] of cuts.matchAll(/(\d+) × ([\d.]+) cm/g)) {
+				strips += Number(count);
+				// Rows are drawn next to each other, so on a curve one is a little longer than the other.
+				const similar = drawn.filter(
+					(strip) => strip.zone === zone && Math.abs(strip.length / Number(length) - 1) < 0.06
+				);
+				expect(similar.length).toBeGreaterThanOrEqual(Number(count));
+			}
+		}
+		expect(drawn).toHaveLength(strips);
+		const fills = await card.locator('.brief li', { hasText: 'Butt cap' }).count();
+		await expect(diagram.locator('rect[data-zone="butt-cap"]')).toHaveCount(fills);
+		expect(await sidewaysOverflow(page)).toBe(0);
+	};
+
+	await fill(current, '300', '32', '300');
+	const zones = new Set<string | null>();
+	for (const [weight, balance, swingweight] of [
+		['312', '31.5', '303'],
+		['330', '33', '345'],
+		['306', '32.6', '319']
+	]) {
+		await fill(target, weight, balance, swingweight);
+		await target.getByLabel('Swingweight').press('Enter');
+		await expect(report.getByRole('heading', { name: 'Suggestions' })).toBeFocused();
+		for (const card of await report.getByRole('article').all()) {
+			await open(card);
+			await checkDrawing(card);
+			for (const shape of await card.locator('svg [data-zone]').all()) {
+				zones.add(await shape.getAttribute('data-zone'));
+			}
+		}
+	}
+	expect([...zones].sort()).toEqual(['bumper-guard', 'butt-cap', 'handle', 'inside-hoop']);
+});

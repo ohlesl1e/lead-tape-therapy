@@ -1,0 +1,201 @@
+<script lang="ts">
+	import { STRIP_WIDTH } from './assumptions';
+	import type { Place } from './hoop-geometry';
+	import { drawRacquet, INSIDE_HALF_DEPTH } from './racquet-diagram';
+	import type { Frame, Spot } from './specs-calculator';
+	import { diagramDescription } from './wording';
+
+	interface Props {
+		frame: Frame;
+		spots: Spot[];
+	}
+
+	let { frame, spots }: Props = $props();
+	const drawing = $derived(drawRacquet(frame, spots));
+	const has = (zone: Spot['zone']) => spots.some((spot) => spot.zone === zone);
+	const layerCount = $derived(Math.max(...drawing.strips.map(({ layer }) => layer + 1), 0));
+
+	/** Each layer is drawn narrower than the one below, so that all of them show. */
+	const stripWidth = (layer: number) => STRIP_WIDTH * (1 - 0.32 * layer);
+
+	// SVG measures down from the top.
+	const at = ({ across, height }: Place) =>
+		`${across.toFixed(3)},${(drawing.height - height).toFixed(3)}`;
+	const line = (places: Place[]) => `M${places.map(at).join('L')}`;
+	const mirror = ({ across, height }: Place) => ({ across: -across, height });
+
+	const throatSide = $derived.by(() => {
+		const { from, bend, to } = drawing.throat;
+		return [[from, bend, to], [from, bend, to].map(mirror)]
+			.map(([a, b, c]) => `M${at(a)}Q${at(b)} ${at(c)}`)
+			.join('');
+	});
+	const handlePath = $derived.by(() => {
+		const { halfWidth, end, buttCapHalfWidth } = drawing.handle;
+		const right = [
+			{ across: halfWidth, height: end },
+			{ across: halfWidth, height: 1.5 },
+			{ across: buttCapHalfWidth, height: 0.5 },
+			{ across: buttCapHalfWidth, height: 0 }
+		];
+		return `${line([...right, ...right.map(mirror).reverse()])}Z`;
+	});
+</script>
+
+<figure>
+	<svg
+		role="img"
+		aria-label={diagramDescription(frame, spots)}
+		viewBox="{-drawing.halfWidth} 0 {2 * drawing.halfWidth} {drawing.height + 0.2}"
+	>
+		<path class="throat edge" d={throatSide} />
+		<path class="throat" d={throatSide} />
+		<path class="frame" d={handlePath} />
+		<path class="frame" d="{line(drawing.hoop.outside)}Z" />
+		<!-- The inside surface of the frame, with the strings halfway across it. -->
+		<path class="inside edge" stroke-width={2 * INSIDE_HALF_DEPTH + 0.1} d="{line(drawing.hoop.strings)}Z" />
+		<path class="inside" stroke-width={2 * INSIDE_HALF_DEPTH - 0.1} d="{line(drawing.hoop.strings)}Z" />
+		<path class="strings" d="{line(drawing.hoop.strings)}Z" />
+		{#if drawing.bumperGuard}
+			<path class="bumper-guard" stroke-width={STRIP_WIDTH + 0.4} d={line(drawing.bumperGuard)} />
+		{/if}
+		{#if drawing.fill}
+			<rect
+				class="fill"
+				data-zone="butt-cap"
+				x={-drawing.handle.halfWidth + 0.2}
+				width={2 * drawing.handle.halfWidth - 0.4}
+				y={drawing.height - drawing.fill.bottom - drawing.fill.height}
+				height={drawing.fill.height}
+			/>
+		{/if}
+		{#each drawing.strips as { zone, layer, places }, i (i)}
+			<path
+				class="tape layer-{layer + 1}"
+				data-zone={zone}
+				data-layer={layer + 1}
+				stroke-width={stripWidth(layer)}
+				d={line(places)}
+			/>
+		{/each}
+	</svg>
+	<figcaption>
+		<p>
+			{#if layerCount > 0}The strips' lengths and places along the frame are to scale.{/if}
+			{#if has('inside-hoop')}
+				The inside of the hoop is opened out flat. The dashed line is where the strings go, with one
+				row on each side.
+			{/if}
+			{#if has('bumper-guard')}
+				The tape on the outside of the hoop goes under the bumper guard.
+			{/if}
+			{#if has('handle')}
+				The sides of the handle are opened out flat, so that every strip shows.
+			{/if}
+			{#if has('butt-cap')}
+				The block in the butt cap is the fill, drawn taller the more it weighs.
+			{/if}
+		</p>
+		{#if layerCount > 1}
+			<ul>
+				{#each { length: layerCount }, layer (layer)}
+					<li>
+						<svg class="swatch" viewBox="0 0 2 {STRIP_WIDTH}" aria-hidden="true">
+							{#each { length: layer + 1 }, below (below)}
+								<path
+									class="tape layer-{below + 1}"
+									stroke-width={stripWidth(below)}
+									d="M0,{STRIP_WIDTH / 2}H2"
+								/>
+							{/each}
+						</svg>
+						Layer {layer + 1}{layer === 0 ? ', against the frame' : ''}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</figcaption>
+</figure>
+
+<style>
+	figure {
+		--layer-1: light-dark(#1f6b45, #7fcfa3);
+		--layer-2: light-dark(#a9e2c1, #17452e);
+		--layer-3: light-dark(#0c2417, #f0fff6);
+		--frame: light-dark(#e3e7e4, #2c332f);
+		margin: 1rem 0;
+	}
+	svg {
+		display: block;
+		width: 100%;
+		max-width: 18rem;
+		margin: 0 auto;
+	}
+	path {
+		fill: none;
+	}
+	.frame {
+		fill: var(--frame);
+		stroke: var(--control);
+		stroke-width: 0.1;
+	}
+	.throat {
+		stroke: var(--frame);
+		stroke-width: 1;
+	}
+	.throat.edge {
+		stroke-width: 1.2;
+	}
+	.inside {
+		fill: var(--surface);
+		stroke: var(--frame);
+	}
+	.edge {
+		stroke: var(--control);
+	}
+	.strings {
+		stroke: var(--control);
+		stroke-width: 0.08;
+		stroke-dasharray: 0.4 0.4;
+	}
+	.bumper-guard {
+		stroke: var(--line);
+	}
+	.fill {
+		fill: var(--layer-1);
+	}
+	.layer-1 {
+		stroke: var(--layer-1);
+	}
+	.layer-2 {
+		stroke: var(--layer-2);
+	}
+	.layer-3 {
+		stroke: var(--layer-3);
+	}
+	figcaption {
+		margin-top: 0.5rem;
+		color: var(--muted);
+	}
+	p {
+		margin: 0;
+	}
+	ul {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1rem;
+		margin: 0.5rem 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	li {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.swatch {
+		flex: none;
+		width: 2.5rem;
+		margin: 0;
+	}
+</style>

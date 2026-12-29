@@ -23,6 +23,7 @@ import {
 	outsideOutline,
 	straightStrip,
 	type Hoop,
+	type Outline,
 	type StripShape
 } from './hoop-geometry';
 
@@ -132,11 +133,17 @@ export function stripsToCut(spot: Spot): CutStrips[] {
 	return spot.layers.map((length) => ({ count: sides * spot.rows, length }));
 }
 
-function stripShape(frame: Frame, spot: TapeSpot, length: number): StripShape {
-	if (spot.zone === 'handle') return straightStrip(spot.midpoint, length);
+/** The outline that a spot's tape on the hoop follows, and the height of its midpoint there. */
+export function hoopLine(frame: Frame, spot: HoopSpot): { outline: Outline; midpoint: number } {
 	const outlineOf = spot.zone === 'bumper-guard' ? outsideOutline : insideOutline;
 	const outline = outlineOf(frame.length, frame.hoop);
 	const midpoint = 'midpoint' in spot ? spot.midpoint : clockHeight(outline, spot.hour);
+	return { outline, midpoint };
+}
+
+function stripShape(frame: Frame, spot: TapeSpot, length: number): StripShape {
+	if (spot.zone === 'handle') return straightStrip(spot.midpoint, length);
+	const { outline, midpoint } = hoopLine(frame, spot);
 	return hoopStrip(outline, midpoint, length);
 }
 

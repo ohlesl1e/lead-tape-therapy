@@ -30,6 +30,14 @@ export interface StripShape {
 	spread: number;
 }
 
+/** A place on the racquet seen from the front, in cm. */
+export interface Place {
+	/** From the centreline, to the right. */
+	across: number;
+	/** Above the butt. */
+	height: number;
+}
+
 /** The outline that tape under the bumper guard follows. */
 export function outsideOutline(racquetLength: number, hoop: Hoop): Outline {
 	return {
@@ -137,6 +145,55 @@ function angleAfter(outline: Outline, angle: number, distance: number): number {
 	const c = distance / curveSpeed(outline, angle + b / 2);
 	const d = distance / curveSpeed(outline, angle + c);
 	return angle + (a + 2 * b + 2 * c + d) / 6;
+}
+
+/** The place on the outline at an angle, or this far outwards from there, square to the curve. */
+function placeAt(outline: Outline, angle: number, outwards: number): Place {
+	const { tipHeight, halfLength, halfWidth, squareness } = outline;
+	const up = Math.cos(angle);
+	const across = Math.sin(angle);
+	const scale = reach(up, across, squareness);
+	const slopeUp = (Math.sign(up) * Math.abs(up) ** (squareness - 1)) / halfLength;
+	const slopeAcross = (Math.sign(across) * Math.abs(across) ** (squareness - 1)) / halfWidth;
+	const steepness = Math.hypot(slopeUp, slopeAcross);
+	return {
+		across: halfWidth * across * scale + (outwards * slopeAcross) / steepness,
+		height: tipHeight - halfLength + halfLength * up * scale + (outwards * slopeUp) / steepness
+	};
+}
+
+/**
+ * Places along a strip that follows the outline, clockwise from one end to the other, given the
+ * height of its midpoint on the right-hand side. To draw strips next to each other, they can be
+ * moved outwards from the outline, with their ends still level with where they really are.
+ */
+export function stripCurve(
+	outline: Outline,
+	midpoint: number,
+	length: number,
+	outwards = 0
+): Place[] {
+	const steps = Math.ceil(length);
+	const step = length / 2 / steps;
+	const half = (direction: 1 | -1): Place[] => {
+		const places = [];
+		let angle = angleAt(outline, midpoint);
+		for (let i = 0; i < steps; i++) {
+			angle = angleAfter(outline, angle, direction * step);
+			places.push(placeAt(outline, angle, outwards));
+		}
+		return places;
+	};
+	const middle = placeAt(outline, angleAt(outline, midpoint), outwards);
+	return [...half(-1).reverse(), middle, ...half(1)];
+}
+
+/** Places all the way round the outline, or this far outwards from it. */
+export function wholeCurve(outline: Outline, outwards = 0): Place[] {
+	const pieces = 120;
+	return Array.from({ length: pieces }, (_, i) =>
+		placeAt(outline, (i / pieces) * 2 * Math.PI, outwards)
+	);
 }
 
 /** A strip following the outline, given the height of its midpoint. */

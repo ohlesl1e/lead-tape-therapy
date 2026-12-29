@@ -15,6 +15,9 @@ export const LENGTH_TO_WIDTH = 1.3;
 /** The exponent in the curve that each hoop shape follows. An ellipse has 2, and more is squarer. */
 export const SQUARENESS = { standard: 2, isometric: 2.5 };
 
+/** How wide a 1/4 inch strip is. */
+export const STRIP_WIDTH = 0.635;
+
 /** Cut lengths are rounded to this. */
 export const CUT_LENGTH_STEP = 0.5;
 

@@ -1,5 +1,5 @@
 import type { Hour } from './hoop-geometry';
-import { stripsToCut, type Spot } from './specs-calculator';
+import { stripsToCut, type Frame, type Spot } from './specs-calculator';
 import type { SpecName } from './suggestion-finder';
 
 /** How each hoop position is named to the player. */
@@ -59,6 +59,12 @@ export function spotInBrief(spot: Spot): string {
 		case 'butt-cap':
 			return `Butt cap: ${spot.weight} g`;
 	}
+}
+
+/** What the diagram shows, for players who can't see it. The instructions have the rest. */
+export function diagramDescription({ hoop }: Frame, spots: Spot[]): string {
+	const shape = hoop.shape === 'isometric' ? 'an isometric' : 'a standard';
+	return `Diagram of the racquet from the front, with ${shape} hoop and the tape at each spot. ${spots.map(spotInBrief).join('. ')}.`;
 }
 
 export function listMisses(misses: SpecName[]): string {
