@@ -10,6 +10,12 @@ test('inches convert to cm and ounces to grams', () => {
 	expect(toMetric(16, 'oz')).toBeCloseTo(453.59237, 9);
 });
 
+test('square inches convert to cm²', () => {
+	expect(toMetric(100, 'in²')).toBeCloseTo(645.16, 9);
+	expect(toMetric(645, 'cm²')).toBe(645);
+	expect(fromMetric(645.16, 'in²')).toBeCloseTo(100, 9);
+});
+
 test('cm, grams and swingweight stay as they are', () => {
 	expect(toMetric(68.5, 'cm')).toBe(68.5);
 	expect(toMetric(32, 'cm')).toBe(32);
@@ -39,6 +45,7 @@ test('cm and grams convert to the other units', () => {
 
 test.each([
 	['length', 26.75, 'in'],
+	['head size', 97.5, 'in²'],
 	['weight', 11.3, 'oz'],
 	['balance', 12.9, 'in'],
 	['balance', -7.5, 'points'],

@@ -6,7 +6,7 @@ const tape = { weightPerCm: 0.1 };
 const halfTape = { weightPerCm: 0.05 };
 const racquet: Racquet = {
 	length: 68.58,
-	hoop: { length: 34, width: 26 },
+	hoop: { shape: 'standard', length: 34, width: 26 },
 	specs: { weight: 300, balance: 32, swingweight: 300 }
 };
 
@@ -30,7 +30,7 @@ test('a tip strip counts from its own centre of mass, below the tip', () => {
 	// A quarter of a circle of radius 10 topping out at 60 cm: 1.5708 g, centre of mass 59.00316 cm,
 	// spread 0.77404 cm². The same weight as a point at the tip would add 3.927 kg·cm².
 	const specs = resultingSpecs(
-		{ ...racquet, length: 61, hoop: { length: 22, width: 22 } },
+		{ ...racquet, length: 61, hoop: { shape: 'standard', length: 22, width: 22 } },
 		[{ zone: 'inside-hoop', hour: 12, rows: 2, layers: [15.707963] }],
 		halfTape
 	);
@@ -58,7 +58,7 @@ test("a pair counts both sides from their centre of mass, not from their midpoin
 	// Two quarters of a circle of radius 10 with its centre at 50 cm, midpoints at 55 cm:
 	// 3.14159 g, centre of mass 54.50158 cm, spread 13.8203 cm².
 	const spot = { zone: 'inside-hoop', hour: 2, rows: 2, layers: [15.707963], midpoint: 55 } as const;
-	const round = { ...racquet, length: 61, hoop: { length: 22, width: 22 } };
+	const round: Racquet = { ...racquet, length: 61, hoop: { shape: 'standard', length: 22, width: 22 } };
 	const specs = resultingSpecs(round, [spot], halfTape);
 	expect(specs.weight).toBeCloseTo(303.14159, 4);
 	expect(specs.balance).toBeCloseTo((9600 + 171.2218) / 303.14159, 4);
@@ -72,7 +72,7 @@ test("a pair counts both sides from their centre of mass, not from their midpoin
 test("a strip centred on 6 o'clock balances above the bottom of the hoop", () => {
 	// The quarter circle at the tip, upside down: 9.00316 cm below the centre instead of above.
 	const point = pointWeight(
-		{ length: 61, hoop: { length: 22, width: 22 } },
+		{ length: 61, hoop: { shape: 'standard', length: 22, width: 22 } },
 		{ zone: 'inside-hoop', hour: 6, rows: 2, layers: [15.707963] },
 		tape
 	);
@@ -85,7 +85,7 @@ test('each layer of a stack counts from its own centre of mass, with its own spr
 	// 59.50340 cm, so 59.27955 cm for both rows of the whole stack. The mean of (y − 10)² over each
 	// strip, worked out by integration, gives 18.94567 kg·cm² in all.
 	const spot = { zone: 'inside-hoop', hour: 12, rows: 2, layers: [15, 13, 11] } as const;
-	const round = { ...racquet, length: 61, hoop: { length: 22, width: 22 } };
+	const round: Racquet = { ...racquet, length: 61, hoop: { shape: 'standard', length: 22, width: 22 } };
 	const point = pointWeight(round, spot, tape);
 	expect(point.weight).toBeCloseTo(7.8, 9);
 	expect(point.centreOfMass).toBeCloseTo(59.27955, 4);
@@ -112,7 +112,7 @@ test('tape under the bumper guard follows the outside of the hoop, in one row', 
 	// The same circle and layers as the stack above, but now radius 10 is the outside of the hoop,
 	// and one row holds half the weight.
 	const spot = { zone: 'bumper-guard', hour: 12, rows: 1, layers: [15, 13, 11] } as const;
-	const round = { ...racquet, length: 60, hoop: { length: 20, width: 20 } };
+	const round: Racquet = { ...racquet, length: 60, hoop: { shape: 'standard', length: 20, width: 20 } };
 	const point = pointWeight(round, spot, tape);
 	expect(point.weight).toBeCloseTo(3.9, 9);
 	expect(point.centreOfMass).toBeCloseTo(59.27955, 4);

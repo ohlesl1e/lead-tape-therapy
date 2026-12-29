@@ -1,3 +1,4 @@
+import { estimateHoop, type HoopShape } from './hoop-geometry';
 import { swingweightLimits, type ChangeableSpecs, type Racquet } from './specs-calculator';
 import {
 	formatIn,
@@ -14,13 +15,15 @@ interface Field {
 	kind: Kind;
 	/** How messages name the field. */
 	name: string;
-	/** The range in cm, grams or kg·cm² that makes sense for a racquet. */
+	/** The range in cm, cm², grams or kg·cm² that makes sense for a racquet. */
 	min: number;
 	max: number;
 }
 
 export const FIELDS = {
 	length: { kind: 'length', name: 'racquet length', min: 48, max: 74 },
+	/** From 60 to 140 square inches. */
+	headSize: { kind: 'headSize', name: 'head size', min: 387, max: 903.3 },
 	hoopLength: { kind: 'hoop', name: 'hoop length', min: 25, max: 42 },
 	hoopWidth: { kind: 'hoop', name: 'hoop width', min: 18, max: 35 },
 	currentWeight: { kind: 'weight', name: 'weight', min: 100, max: 500 },
@@ -53,6 +56,15 @@ export interface Entry {
 
 export type Entries = Record<FieldName, Entry>;
 
+/** How the player describes the hoop, besides the numbers. */
+export interface HoopChoices {
+	shape: HoopShape;
+	/** Whether to use dimensions estimated from the head size, or the ones the player entered. */
+	source: 'estimates' | 'measurements';
+}
+
+export type HoopDimensions = Pick<Entries, 'hoopLength' | 'hoopWidth'>;
+
 export function blankEntries(): Entries {
 	return Object.fromEntries(
 		FIELD_NAMES.map((name) => [name, { text: '', direction: 'light' }])
@@ -66,7 +78,7 @@ function numberIn({ text, converted }: Entry): number | undefined {
 	return Number.isFinite(value) ? value : undefined;
 }
 
-/** The entry in cm, grams or kg·cm², as if it had been typed in the given unit. */
+/** The entry in cm, cm², grams or kg·cm², as if it had been typed in the given unit. */
 function metricIn(entry: Entry, unit: Unit, racquetLength?: number): number | undefined {
 	const value = numberIn(entry);
 	if (value === undefined) return undefined;
@@ -85,21 +97,32 @@ function racquetLengthIn(entries: Entries, units: Units): number | undefined {
 	return inRange(FIELDS.length, length) ? length : undefined;
 }
 
+/** A number as an entry that shows it rounded but keeps the rest. */
+function convertedEntry(unit: Unit, value: number, direction: Entry['direction'] = 'light'): Entry {
+	const text = formatIn(unit, value);
+	return { text, direction, converted: { text, value } };
+}
+
 function convertEntry(entry: Entry, from: Unit, to: Unit, racquetLength?: number): Entry {
 	const metric = metricIn(entry, from, racquetLength);
 	const value = metric === undefined ? undefined : fromMetric(metric, to, racquetLength);
 	// Leave a typing mistake as it is.
 	if (value === undefined) return entry;
-	if (to !== 'points') {
-		const text = formatIn(to, value);
-		return { text, direction: entry.direction, converted: { text, value } };
-	}
-	const text = formatIn(to, Math.abs(value));
-	return {
-		text,
-		direction: value > 0 ? 'heavy' : 'light',
-		converted: { text, value: Math.abs(value) }
-	};
+	if (to !== 'points') return convertedEntry(to, value, entry.direction);
+	return convertedEntry(to, Math.abs(value), value > 0 ? 'heavy' : 'light');
+}
+
+/** The hoop's dimensions estimated from the head size. Undefined without a head size that makes sense. */
+export function estimateDimensions(
+	entries: Entries,
+	units: Units,
+	shape: HoopShape
+): HoopDimensions | undefined {
+	const headSize = metricIn(entries.headSize, units.headSize);
+	if (!inRange(FIELDS.headSize, headSize)) return undefined;
+	const { length, width } = estimateHoop(headSize, shape);
+	const entryOf = (metric: number) => convertedEntry(units.hoop, fromMetric(metric, units.hoop)!);
+	return { hoopLength: entryOf(length), hoopWidth: entryOf(width) };
 }
 
 /**
@@ -198,20 +221,27 @@ function findSwingweightError(length: number, specs: ChangeableSpecs): string | 
 	return `No racquet with this length, weight and balance can have this swingweight. It has to be from ${Math.max(least, min)} to ${Math.min(Math.floor(limits.most), max)}. Check all four.`;
 }
 
-/** Reads the entries into cm, grams and kg·cm², or says what is wrong with each field. */
+/**
+ * Reads the entries into cm, grams and kg·cm², or says what is wrong with each field. Only looks at
+ * the part of the hoop's description that is in use: the head size or the measurements.
+ */
 export function readEntries(
-	entries: Entries,
-	units: Units
+	typed: Entries,
+	units: Units,
+	{ shape, source }: HoopChoices
 ): { racquet: Racquet; target: ChangeableSpecs } | { errors: FieldErrors } {
+	const estimating = source === 'estimates';
+	const entries = { ...typed, ...(estimating && estimateDimensions(typed, units, shape)) };
+	const unused: FieldName[] = estimating ? ['hoopLength', 'hoopWidth'] : ['headSize'];
 	const racquetLength = racquetLengthIn(entries, units);
 	const values = {} as Record<FieldName, number>;
 	const errors: FieldErrors = {};
 	for (const name of FIELD_NAMES) {
 		const error = findError(FIELDS[name], entries[name], units, racquetLength);
-		if (error) errors[name] = error;
+		if (error && !unused.includes(name)) errors[name] = error;
 		values[name] = metricIn(entries[name], units[FIELDS[name].kind], racquetLength) ?? NaN;
 	}
-	if (!errors.hoopLength && !errors.hoopWidth && values.hoopWidth > values.hoopLength + ROUNDING_ERROR) {
+	if (!estimating && !errors.hoopLength && !errors.hoopWidth && values.hoopWidth > values.hoopLength + ROUNDING_ERROR) {
 		errors.hoopWidth =
 			'This makes the hoop wider than it is long. Check that the length and width are the right way round.';
 	}
@@ -233,7 +263,7 @@ export function readEntries(
 	return {
 		racquet: {
 			length: values.length,
-			hoop: { length: values.hoopLength, width: values.hoopWidth },
+			hoop: { shape, length: values.hoopLength, width: values.hoopWidth },
 			specs: current
 		},
 		target

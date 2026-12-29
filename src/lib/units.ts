@@ -1,6 +1,6 @@
 /**
- * The units a player can type specs in. Everywhere else works in "metric" values: cm, grams and
- * kg·cm².
+ * The units a player can type specs in. Everywhere else works in "metric" values: cm, cm²,
+ * grams and kg·cm².
  */
 
 const CM_PER_INCH = 2.54;
@@ -14,6 +14,8 @@ export interface Units {
 	length: 'in' | 'cm';
 	/** Of the hoop's length and width. */
 	hoop: 'in' | 'cm';
+	/** Of the area inside the hoop. */
+	headSize: 'in²' | 'cm²';
 	weight: 'g' | 'oz';
 	balance: 'cm' | 'in' | 'points';
 	swingweight: 'kg·cm²';
@@ -24,6 +26,7 @@ export type Unit = Units[Kind];
 export const DEFAULT_UNITS: Units = {
 	length: 'in',
 	hoop: 'cm',
+	headSize: 'in²',
 	weight: 'g',
 	balance: 'cm',
 	swingweight: 'kg·cm²'
@@ -31,7 +34,7 @@ export const DEFAULT_UNITS: Units = {
 
 interface UnitFacts {
 	name: string;
-	/** How many cm, grams or kg·cm² one of it is. */
+	/** How many cm, cm², grams or kg·cm² one of it is. */
 	size: number;
 	/** How finely converted values are shown. */
 	decimals: number;
@@ -40,6 +43,8 @@ interface UnitFacts {
 const UNITS: Record<Unit, UnitFacts> = {
 	cm: { name: 'cm', size: 1, decimals: 2 },
 	in: { name: 'inches', size: CM_PER_INCH, decimals: 2 },
+	'in²': { name: 'square inches', size: CM_PER_INCH ** 2, decimals: 1 },
+	'cm²': { name: 'cm²', size: 1, decimals: 0 },
 	points: { name: 'points', size: CM_PER_POINT, decimals: 1 },
 	g: { name: 'grams', size: 1, decimals: 1 },
 	oz: { name: 'ounces', size: GRAMS_PER_OUNCE, decimals: 2 },
@@ -49,6 +54,7 @@ const UNITS: Record<Unit, UnitFacts> = {
 const CHOICES: { [K in Kind]: Units[K][] } = {
 	length: ['in', 'cm'],
 	hoop: ['cm', 'in'],
+	headSize: ['in²', 'cm²'],
 	weight: ['g', 'oz'],
 	balance: ['cm', 'in', 'points'],
 	swingweight: ['kg·cm²']

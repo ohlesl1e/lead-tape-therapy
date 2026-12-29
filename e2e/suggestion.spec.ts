@@ -351,3 +351,77 @@ test('a player chooses units and gets help with entries', async ({ page }) => {
 	await target.getByLabel('Balance direction').selectOption('heavy');
 	await expect(report.getByText("You've changed your entries.")).toBeVisible();
 });
+
+test('a player describes the hoop by head size or measurements', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await page.goto('/');
+	const suggest = page.getByRole('button', { name: 'Suggest tape' });
+	await expect(suggest).toBeEnabled();
+	const headSize = page.getByRole('textbox', { name: /^Head size/ });
+	const hoopLength = page.getByLabel('Hoop length');
+	const hoopWidth = page.getByLabel('Hoop width');
+	const dimensions = page.getByRole('group', { name: 'Hoop dimensions' });
+	const estimate = page.getByRole('radio', { name: 'Estimate from the head size' });
+	const measurements = page.getByRole('radio', { name: 'Use my measurements' });
+
+	// Estimates are the default, and need a head size.
+	await expect(estimate).toBeChecked();
+	await suggest.press('Enter');
+	await expect(headSize).toHaveAccessibleDescription('Enter the head size.');
+	await expect(hoopLength).toHaveAccessibleDescription('');
+	await headSize.fill('645');
+	await suggest.press('Enter');
+	await expect(headSize).toHaveAccessibleDescription(
+		'Enter a head size from 60 to 140 square inches. If you measured in cm², enter 100 instead.'
+	);
+
+	await headSize.fill('100');
+	await expect(hoopLength).toHaveValue('34.98');
+	await expect(hoopWidth).toHaveValue('26.91');
+	await expect(dimensions).toHaveAccessibleDescription(/These are estimates/);
+	await page.getByLabel('Head size unit').selectOption('cm²');
+	await expect(headSize).toHaveValue('645');
+	await expect(hoopLength).toHaveValue('34.98');
+
+	// The shape is chosen by keyboard, and the estimates follow it.
+	await page.getByRole('radio', { name: /^Standard/ }).focus();
+	await page.keyboard.press('ArrowDown');
+	await expect(page.getByRole('radio', { name: /^Isometric/ })).toBeChecked();
+	await expect(hoopLength).not.toHaveValue('34.98');
+	const estimatedWidth = await hoopWidth.inputValue();
+
+	// Changing one dimension puts the player's own in use, and neither follows the head size then.
+	await hoopLength.fill('33.5');
+	await expect(hoopLength).toBeFocused();
+	await expect(measurements).toBeChecked();
+	await expect(dimensions).toHaveAccessibleDescription(/Using these as your measurements/);
+	await hoopWidth.fill('26');
+	await headSize.fill('700');
+	await expect(hoopLength).toHaveValue('33.5');
+	await expect(hoopWidth).toHaveValue('26');
+
+	// Going back to the estimates by keyboard doesn't lose the measurements.
+	await headSize.fill('645.16');
+	await measurements.focus();
+	await page.keyboard.press('ArrowUp');
+	await expect(estimate).toBeChecked();
+	await expect(hoopWidth).toHaveValue(estimatedWidth);
+	await page.keyboard.press('ArrowDown');
+	await expect(hoopLength).toHaveValue('33.5');
+	await expect(hoopWidth).toHaveValue('26');
+	await page.keyboard.press('ArrowUp');
+
+	await page.getByLabel('Racquet length').fill('27');
+	const specs = { Current: ['300', '32', '300'], Target: ['306', '32.6', '319'] };
+	for (const [name, [weight, balance, swingweight]] of Object.entries(specs)) {
+		const group = page.getByRole('group', { name: `${name} specs` });
+		await group.getByLabel('Weight (g)').fill(weight);
+		await group.getByLabel('Balance').fill(balance);
+		await group.getByLabel('Swingweight').fill(swingweight);
+	}
+	await suggest.press('Enter');
+	const report = page.getByRole('region', { name: 'Suggestions' });
+	await expect(report.getByRole('heading', { name: 'Suggestions' })).toBeFocused();
+	await expect(report.getByRole('article').first()).toContainText('Match');
+	expect(await sidewaysOverflow(page)).toBe(0);
+});

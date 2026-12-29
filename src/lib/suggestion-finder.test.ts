@@ -13,7 +13,7 @@ import {
 const tape = { weightPerCm: 0.1 };
 const racquet: Racquet = {
 	length: 68.58,
-	hoop: { length: 34, width: 26 },
+	hoop: { shape: 'standard', length: 34, width: 26 },
 	specs: { weight: 300, balance: 32, swingweight: 300 }
 };
 
@@ -108,6 +108,16 @@ describe('a target reachable with known spots', () => {
 		expect(suggestion.spots.length).toBeLessThanOrEqual(spots.length);
 	});
 
+	test('is matched on an isometric hoop', () => {
+		const isometric: Racquet = { ...racquet, hoop: { ...racquet.hoop, shape: 'isometric' } };
+		const spots = [centred(12, 15), handle(4, 12, 9)];
+		const outcome = findSuggestions(isometric, resultingSpecs(isometric, spots, tape), tape);
+		if (outcome.kind !== 'suggestions') throw new Error(`No suggestions: ${outcome.kind}`);
+		const [{ spots: found, specs, misses }] = outcome.suggestions;
+		expect(misses).toEqual([]);
+		expect(specs).toEqual(resultingSpecs(isometric, found, tape));
+	});
+
 	test('is matched by stacks when it needs far more tape than single layers hold', () => {
 		// Two rows all the way round the inside and one under the bumper guard come to about 21 g.
 		const target = resultingSpecs(racquet, [pair(3, 51.6, 44, 42, 40)], tape);
@@ -184,7 +194,7 @@ describe('comparing combinations of hoop positions', () => {
 
 	test('never overlaps tape inside the hoop', () => {
 		// The inside is a circle of radius 9 cm.
-		const round: Racquet = { ...racquet, hoop: { length: 20, width: 20 } };
+		const round: Racquet = { ...racquet, hoop: { shape: 'standard', length: 20, width: 20 } };
 		let compared = 0;
 		for (const target of targets) {
 			const outcome = findSuggestions(round, target, tape);
@@ -216,7 +226,7 @@ describe('comparing combinations of hoop positions', () => {
 		(buttCap) => {
 			const similar: Racquet = {
 				length: 68.58,
-				hoop: { length: 34.5, width: 27 },
+				hoop: { shape: 'standard', length: 34.5, width: 27 },
 				specs: { weight: 307.5, balance: 32.1, swingweight: 298 }
 			};
 			const target = { weight: 317.5, balance: 32.2, swingweight: 310 };
@@ -355,7 +365,7 @@ describe('a target out of reach', () => {
 describe('why a target is out of reach', () => {
 	const lighter: Racquet = {
 		length: 68.58,
-		hoop: { length: 34.5, width: 27 },
+		hoop: { shape: 'standard', length: 34.5, width: 27 },
 		specs: { weight: 300, balance: 31, swingweight: 290 }
 	};
 	const reachOf = (target: ChangeableSpecs) => {

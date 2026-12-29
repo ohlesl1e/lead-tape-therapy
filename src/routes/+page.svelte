@@ -1,7 +1,16 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { PRESET_TAPE_WEIGHT_PER_CM } from '#lib/assumptions.ts';
-	import { blankEntries, changeUnit, readEntries, type FieldErrors } from '#lib/entries.ts';
+	import {
+		blankEntries,
+		changeUnit,
+		estimateDimensions,
+		readEntries,
+		type Entry,
+		type FieldErrors,
+		type HoopChoices,
+		type HoopDimensions
+	} from '#lib/entries.ts';
 	import NumberField from '#lib/NumberField.svelte';
 	import OutcomeReport from '#lib/OutcomeReport.svelte';
 	import type { ChangeableSpecs, Racquet, Tape } from '#lib/specs-calculator.ts';
@@ -17,6 +26,12 @@
 	let outdated = $state(false);
 	let units: Units = $state({ ...DEFAULT_UNITS });
 	let entries = $state(blankEntries());
+	let hoop: HoopChoices = $state({ shape: 'standard', source: 'estimates' });
+	const estimates = $derived(estimateDimensions(entries, units, hoop.shape));
+	/** The estimates or the player's measurements. Blank without a head size to estimate from. */
+	const dimensions: HoopDimensions = $derived(
+		hoop.source === 'measurements' ? entries : (estimates ?? blankEntries())
+	);
 	let errors: FieldErrors = $state({});
 	let balanceUnitError = $state('');
 	let report:
@@ -39,9 +54,30 @@
 		units[kind] = unit;
 		// The explanations beside the fields mention units.
 		if (Object.keys(errors).length > 0) {
-			const read = readEntries(entries, units);
+			const read = readEntries(entries, units, hoop);
 			errors = 'errors' in read ? read.errors : {};
 		}
+	}
+
+	/** Leaves the measurements alone while estimates are in use, so that the player can return to them. */
+	function chooseSource(source: HoopChoices['source']) {
+		const { hoopLength, hoopWidth } = entries;
+		if (source === 'measurements' && !hoopLength.text && !hoopWidth.text && estimates) {
+			entries = { ...entries, ...estimates };
+		}
+		hoop.source = source;
+		// They are about the fields that were in use before.
+		for (const name of ['headSize', 'hoopLength', 'hoopWidth'] as const) delete errors[name];
+	}
+
+	/** Changing an estimate makes both dimensions the player's own, starting from the estimates. */
+	function measure(name: keyof HoopDimensions, entry: Entry) {
+		if (hoop.source === 'estimates') {
+			const { hoopLength, hoopWidth } = dimensions;
+			entries = { ...entries, hoopLength, hoopWidth };
+			chooseSource('measurements');
+		}
+		entries[name] = entry;
 	}
 
 	function noteEdit() {
@@ -53,7 +89,7 @@
 		event.preventDefault();
 		const form = event.currentTarget;
 		const data = new FormData(form);
-		const read = readEntries(entries, units);
+		const read = readEntries(entries, units, hoop);
 		if ('errors' in read) {
 			errors = read.errors;
 			report = undefined;
@@ -116,6 +152,12 @@
 					onchoose={(unit) => chooseUnit('hoop', unit)}
 				/>
 				<UnitSelect
+					kind="headSize"
+					label="Head size unit"
+					unit={units.headSize}
+					onchoose={(unit) => chooseUnit('headSize', unit)}
+				/>
+				<UnitSelect
 					kind="weight"
 					label="Weight unit"
 					unit={units.weight}
@@ -136,12 +178,90 @@
 		</p>
 		<fieldset>
 			<legend>Racquet</legend>
-			<p>Measure the hoop from outside edge to outside edge.</p>
 			<div class="fields">
 				<NumberField name="length" label="Racquet length" {units} bind:entry={entries.length} {errors} />
-				<NumberField name="hoopLength" label="Hoop length" {units} bind:entry={entries.hoopLength} {errors} />
-				<NumberField name="hoopWidth" label="Hoop width" {units} bind:entry={entries.hoopWidth} {errors} />
 			</div>
+		</fieldset>
+		<fieldset>
+			<legend>Hoop</legend>
+			<p>
+				Enter the head size to get estimates of the outside dimensions, or enter your own
+				measurements.
+			</p>
+			<div class="fields">
+				<NumberField
+					name="headSize"
+					label="Head size"
+					{units}
+					bind:entry={entries.headSize}
+					{errors}
+					required={hoop.source === 'estimates'}
+				/>
+			</div>
+			<fieldset class="choice">
+				<legend>Hoop shape</legend>
+				<label class="option">
+					<input type="radio" name="hoopShape" value="standard" bind:group={hoop.shape} />
+					Standard, an oval
+				</label>
+				<label class="option">
+					<input type="radio" name="hoopShape" value="isometric" bind:group={hoop.shape} />
+					Isometric, squarer with a flatter tip, as on Yonex racquets
+				</label>
+			</fieldset>
+			<fieldset class="choice" aria-describedby="hoop-source">
+				<legend>Hoop dimensions</legend>
+				<label class="option">
+					<input
+						type="radio"
+						name="hoopSource"
+						value="estimates"
+						autocomplete="off"
+						checked={hoop.source === 'estimates'}
+						onchange={() => chooseSource('estimates')}
+					/>
+					Estimate from the head size
+				</label>
+				<label class="option">
+					<input
+						type="radio"
+						name="hoopSource"
+						value="measurements"
+						autocomplete="off"
+						checked={hoop.source === 'measurements'}
+						onchange={() => chooseSource('measurements')}
+					/>
+					Use my measurements
+				</label>
+				<div class="fields">
+					<NumberField
+						name="hoopLength"
+						label="Hoop length"
+						{units}
+						bind:entry={() => dimensions.hoopLength, (entry) => measure('hoopLength', entry)}
+						{errors}
+						required={hoop.source === 'measurements'}
+					/>
+					<NumberField
+						name="hoopWidth"
+						label="Hoop width"
+						{units}
+						bind:entry={() => dimensions.hoopWidth, (entry) => measure('hoopWidth', entry)}
+						{errors}
+						required={hoop.source === 'measurements'}
+					/>
+				</div>
+				<p id="hoop-source" class="source" role="status">
+					{#if hoop.source === 'measurements'}
+						Using these as your measurements, not the head size. Measure both from outside edge to
+						outside edge.
+					{:else if estimates}
+						These are estimates. Change either one to use your own measurements instead.
+					{:else}
+						Estimates appear here once you enter a head size.
+					{/if}
+				</p>
+			</fieldset>
 		</fieldset>
 		<fieldset aria-describedby="measuring-hint">
 			<legend>Current specs</legend>
@@ -172,7 +292,7 @@
 				Suggestions can include lead set in silicone inside the butt cap. Switch this off if you can't
 				or don't want to fill it.
 			</p>
-			<label class="checkbox">
+			<label class="option">
 				<input type="checkbox" name="buttCap" checked aria-describedby="butt-cap-hint" />
 				Use the butt cap
 			</label>
@@ -324,11 +444,23 @@
 		gap: 0.75rem 1rem;
 		margin-top: 0.5rem;
 	}
-	/* Narrow enough for all four in a row, or two by two on most phones. */
+	/* Narrow enough for several in a row, or two on most phones. */
 	.units {
 		grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
 	}
-	.checkbox {
+	.choice {
+		margin-top: 0.75rem;
+	}
+	.choice legend {
+		font-size: 1rem;
+	}
+	.choice .fields {
+		margin-top: 0.25rem;
+	}
+	.choice .source {
+		margin-top: 0.5rem;
+	}
+	.option {
 		display: flex;
 		align-items: center;
 		gap: 0.625rem;
@@ -336,7 +468,8 @@
 		min-height: 2.75rem;
 		cursor: pointer;
 	}
-	.checkbox input {
+	.option input {
+		flex: none;
 		width: 1.25rem;
 		height: 1.25rem;
 		margin: 0;

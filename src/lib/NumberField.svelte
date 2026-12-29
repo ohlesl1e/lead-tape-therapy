@@ -8,16 +8,19 @@
 		units: Units;
 		entry: Entry;
 		errors: FieldErrors;
+		/** Whether the player has to fill it in. */
+		required?: boolean;
 	}
 
-	let { name, label, units, entry = $bindable(), errors }: Props = $props();
+	let { name, label, units, entry = $bindable(), errors, required = true }: Props = $props();
 	const error = $derived(errors[name]);
 	const unit = $derived(units[FIELDS[name].kind]);
+	const unitLabel = $derived(unit === 'in' || unit === 'in²' ? unitName(unit) : unit);
 </script>
 
 <div class="field">
 	<label for={name}>
-		{label} <span class="unit">({unit === 'in' ? unitName(unit) : unit})</span>
+		{label} <span class="unit">({unitLabel})</span>
 	</label>
 	<div class="entry">
 		<input
@@ -26,13 +29,17 @@
 			type="text"
 			inputmode="decimal"
 			autocomplete="off"
-			aria-required="true"
+			aria-required={required}
 			aria-invalid={error ? 'true' : undefined}
 			aria-describedby={error ? `${name}-error` : undefined}
-			bind:value={entry.text}
+			bind:value={() => entry.text, (text) => (entry = { ...entry, text })}
 		/>
 		{#if unit === 'points'}
-			<select aria-label="{label} direction" autocomplete="off" bind:value={entry.direction}>
+			<select
+				aria-label="{label} direction"
+				autocomplete="off"
+				bind:value={() => entry.direction, (direction) => (entry = { ...entry, direction })}
+			>
 				<option value="light">head light</option>
 				<option value="heavy">head heavy</option>
 			</select>

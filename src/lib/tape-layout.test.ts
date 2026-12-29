@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import type { Frame } from './specs-calculator';
 import {
 	buildableBumperGuardSpots,
 	buildableFills,
@@ -12,7 +13,7 @@ import {
 const isMultipleOfHalf = (length: number) => Number.isInteger(length * 2);
 
 describe('buildable hoop spots', () => {
-	const racquet = { length: 68.58, hoop: { length: 34, width: 26 } };
+	const racquet: Frame = { length: 68.58, hoop: { shape: 'standard', length: 34, width: 26 } };
 
 	const everyHour = [12, 2, 3, 4, 6] as const;
 
@@ -32,7 +33,7 @@ describe('buildable hoop spots', () => {
 		{ hour: 3, longest: 28 },
 		{ hour: 4, longest: 23 }
 	] as const)("at $hour o'clock are as long as the hoop allows", ({ hour, longest }) => {
-		const round = { length: 68, hoop: { length: 20, width: 20 } };
+		const round: Frame = { length: 68, hoop: { shape: 'standard', length: 20, width: 20 } };
 		const lengths = buildableInsideHoopSpots(round, hour).flatMap((s) => s.layers);
 		expect(Math.max(...lengths)).toBe(longest);
 	});
@@ -61,7 +62,7 @@ describe('buildable hoop spots', () => {
 	] as const)(
 		"at $hour o'clock are pairs up to halfway to the next positions",
 		({ hour, exact, lowest, highest }) => {
-			const round = { length: 68, hoop: { length: 20, width: 20 } };
+			const round: Frame = { length: 68, hoop: { shape: 'standard', length: 20, width: 20 } };
 			const spots = buildableInsideHoopSpots(round, hour);
 			const midpoints = [...new Set(spots.map((s) => ('midpoint' in s ? s.midpoint : NaN)))];
 			expect(midpoints).toContain(exact);
@@ -80,7 +81,7 @@ describe('buildable hoop spots', () => {
 
 	test.each([2, 4] as const)("in pairs at %d o'clock never cross the centreline", (hour) => {
 		// The inside of this hoop is a circle of radius 9 cm around 58 cm up.
-		for (const spot of buildableInsideHoopSpots({ length: 68, hoop: { length: 20, width: 20 } }, hour)) {
+		for (const spot of buildableInsideHoopSpots({ length: 68, hoop: { shape: 'standard', length: 20, width: 20 } }, hour)) {
 			const angle = Math.acos(((spot as { midpoint: number }).midpoint - 58) / 9);
 			const toCentreline = 9 * Math.min(angle, Math.PI - angle);
 			expect(spot.layers[0] / 2).toBeLessThanOrEqual(toCentreline + 1e-3);
@@ -89,7 +90,7 @@ describe('buildable hoop spots', () => {
 });
 
 describe('buildable spots under the bumper guard', () => {
-	const spots = buildableBumperGuardSpots({ length: 68.58, hoop: { length: 34, width: 26 } });
+	const spots = buildableBumperGuardSpots({ length: 68.58, hoop: { shape: 'standard', length: 34, width: 26 } });
 	const lengths = spots.flatMap((s) => s.layers);
 
 	test("are centred on 12 o'clock in one row, up to three layers", () => {
@@ -112,13 +113,13 @@ describe('buildable spots under the bumper guard', () => {
 
 	test("stay between 10 and 2 o'clock", () => {
 		// Around a circle of radius 9 cm, from 10 to 2 o'clock is 9 × 2π/3 = 18.85 cm.
-		const small = buildableBumperGuardSpots({ length: 68, hoop: { length: 18, width: 18 } });
+		const small = buildableBumperGuardSpots({ length: 68, hoop: { shape: 'standard', length: 18, width: 18 } });
 		expect(Math.max(...small.flatMap((s) => s.layers))).toBe(18.5);
 	});
 });
 
 describe('on a round hoop with an inside radius of 9 cm', () => {
-	const round = { length: 68, hoop: { length: 20, width: 20 } };
+	const round: Frame = { length: 68, hoop: { shape: 'standard', length: 20, width: 20 } };
 	const tip = (length: number) =>
 		({ zone: 'inside-hoop', hour: 12, rows: 2, layers: [length] }) as const;
 	const sides = { zone: 'inside-hoop', hour: 3, rows: 2, layers: [10], midpoint: 58 } as const;

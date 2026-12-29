@@ -9,6 +9,12 @@ export const PRESET_TAPE_WEIGHT_PER_CM = 0.1;
 /** How far the inside outline of the hoop sits in from the outside. */
 export const INSIDE_OFFSET = 1;
 
+/** How many times as long as it is wide a hoop is, from outside edge to outside edge. */
+export const LENGTH_TO_WIDTH = 1.3;
+
+/** The exponent in the curve that each hoop shape follows. An ellipse has 2, and more is squarer. */
+export const SQUARENESS = { standard: 2, isometric: 2.5 };
+
 /** Cut lengths are rounded to this. */
 export const CUT_LENGTH_STEP = 0.5;
 

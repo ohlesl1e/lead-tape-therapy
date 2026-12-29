@@ -27,6 +27,10 @@ _Avoid_: Head (except in "head size")
 The point on the hoop farthest from the butt, at 12 o'clock.
 _Avoid_: Top, head end
 
+**Head size**:
+The area inside the hoop. Racquets are sold by it. Together with the hoop shape it gives **estimates** of the hoop's outside length and width, which the player's own measurements replace.
+_Avoid_: Hoop size, head area
+
 **Hoop shape**:
 The outline family a hoop belongs to: **standard** (elliptical) or **isometric** (squarer, with a flatter tip, as on Yonex racquets).
 
