@@ -102,7 +102,7 @@ export function buildableSpotsAt(frame: Frame, place: HoopPlace): InsideHoopSpot
 	const longest =
 		'midpoint' in place
 			? longestPairStrip(outline, place.midpoint)
-			: longestCentredStrip(outline);
+			: longestCentredStrip(outline, place.hour);
 	return buildableRows(longest).map((stacks) => ({ zone: 'inside-hoop', ...place, ...stacks }));
 }
 
@@ -122,7 +122,7 @@ export function heightAboveClock(frame: Frame, spot: HoopSpot): number {
  */
 export function buildableBumperGuardSpots(frame: Frame): BumperGuardSpot[] {
 	const outline = outsideOutline(frame.length, frame.hoop);
-	return buildableStacks(longestCentredStrip(outline)).map((layers) => ({
+	return buildableStacks(longestCentredStrip(outline, 12)).map((layers) => ({
 		zone: 'bumper-guard',
 		hour: 12,
 		rows: 1,
@@ -139,7 +139,7 @@ export function midpointFromTip(frame: Frame, spot: InsideHoopSpot): number {
 /** Whether tape centred on the tip is as long as fits between 10 and 2 o'clock. */
 export function spansTip(frame: Frame, spot: HoopSpot): boolean {
 	if (spot.hour !== 12) return false;
-	const longest = longestCentredStrip(hoopLine(frame, spot).outline);
+	const longest = longestCentredStrip(hoopLine(frame, spot).outline, 12);
 	return spot.layers[0] + CUT_LENGTH_STEP > longest;
 }
 

@@ -32,7 +32,7 @@ The area inside the hoop. Racquets are sold by it. Together with the hoop shape 
 _Avoid_: Hoop size, head area
 
 **Hoop shape**:
-The outline family a hoop belongs to: **standard** (elliptical) or **isometric** (squarer, with a flatter tip, as on Yonex racquets).
+The outline family a hoop belongs to: **standard** (oval, widest just above the middle, as on the Babolat Pure Aero VS) or **isometric** (flatter at the tip and the bottom, widest above the middle and tapering towards the throat, as on Yonex racquets).
 
 **Strip**:
 A single continuous length of 1/4 inch wide lead tape stuck to the racquet. Wider tape is cut lengthwise into strips first. Its weight is spread along its length, not concentrated at a point.

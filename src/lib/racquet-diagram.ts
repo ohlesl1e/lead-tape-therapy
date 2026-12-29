@@ -1,11 +1,11 @@
 import { FILL, HANDLE, STRIP_WIDTH } from './assumptions';
 import {
-	clockHeight,
 	insideOutline,
 	longestCentredStrip,
 	outsideOutline,
 	stripCurve,
 	wholeCurve,
+	type Outline,
 	type Place
 } from './hoop-geometry';
 import { hoopLine, stripsToCut, type Frame, type Spot, type TapeSpot } from './specs-calculator';
@@ -43,6 +43,12 @@ const BUTT_CAP_HALF_WIDTH = 1.9;
 /** Where the throat meets the handle. Only for show. */
 const HANDLE_END = HANDLE.top + 2;
 
+/** How far down the hoop its sides run on into the throat, as a share of its length. Only for show. */
+const THROAT_START = 0.88;
+
+/** How wide each side of the throat is drawn, with its edges. */
+export const THROAT_WIDTH = 1.2;
+
 /** The height drawn for each gram of a fill. Only for show, because its density isn't known. */
 const FILL_HEIGHT_PER_GRAM = 0.2;
 
@@ -74,6 +80,16 @@ function stripsOfSpot(frame: Frame, spot: Spot): DrawnStrip[] {
 	);
 }
 
+/** The right-hand side of the throat, which carries straight on from the hoop and bends to the handle. */
+function throatSide(frame: Frame, outside: Outline): Drawing['throat'] {
+	const start = frame.length - THROAT_START * frame.hoop.length;
+	const [before, from, after] = stripCurve(outside, start, 0.1, -THROAT_WIDTH / 2);
+	const to = { across: HANDLE_HALF_WIDTH - THROAT_WIDTH / 2, height: HANDLE_END };
+	const drop = (before.height - after.height) / (before.across - after.across);
+	const bend = from.height - drop * (from.across - to.across);
+	return { from, bend: { across: to.across, height: Math.max(bend, HANDLE_END) }, to };
+}
+
 export interface Drawing {
 	/** How far it reaches from the centreline, and how high. */
 	halfWidth: number;
@@ -93,25 +109,20 @@ export interface Drawing {
 export function drawRacquet(frame: Frame, spots: Spot[]): Drawing {
 	const outside = outsideOutline(frame.length, frame.hoop);
 	const inside = insideOutline(frame.length, frame.hoop);
-	const joint = stripCurve(outside, clockHeight(outside, 5), 0.5)[0];
 	const fill = spots.find((spot) => spot.zone === 'butt-cap');
 	const fillHeight = (fill?.weight ?? 0) * FILL_HEIGHT_PER_GRAM;
 	return {
 		halfWidth: frame.hoop.width / 2 + STRIP_WIDTH + 3 * GAP,
 		height: frame.length + STRIP_WIDTH + 3 * GAP,
 		hoop: { outside: wholeCurve(outside), strings: wholeCurve(inside) },
-		throat: {
-			from: joint,
-			bend: { across: HANDLE_HALF_WIDTH, height: HANDLE_END + 6 },
-			to: { across: HANDLE_HALF_WIDTH - 0.4, height: HANDLE_END }
-		},
+		throat: throatSide(frame, outside),
 		handle: {
 			halfWidth: HANDLE_HALF_WIDTH,
 			end: HANDLE_END,
 			buttCapHalfWidth: BUTT_CAP_HALF_WIDTH
 		},
 		bumperGuard: spots.some(({ zone }) => zone === 'bumper-guard')
-			? stripCurve(outside, outside.tipHeight, longestCentredStrip(outside), BUMPER_GUARD_OFFSET)
+			? stripCurve(outside, outside.tipHeight, longestCentredStrip(outside, 12), BUMPER_GUARD_OFFSET)
 			: undefined,
 		strips: spots.flatMap((spot) => stripsOfSpot(frame, spot)),
 		fill: fill && { bottom: FILL.height - fillHeight / 2, height: fillHeight }

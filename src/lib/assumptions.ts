@@ -12,8 +12,22 @@ export const INSIDE_OFFSET = 1;
 /** How many times as long as it is wide a hoop is, from outside edge to outside edge. */
 export const LENGTH_TO_WIDTH = 1.3;
 
-/** The exponent in the curve that each hoop shape follows. An ellipse has 2, and more is squarer. */
-export const SQUARENESS = { standard: 2, isometric: 2.5 };
+/**
+ * The exponents in the curve that each hoop shape follows. An ellipse has 2 for both. More across
+ * makes the tip and the bottom flatter, and less along makes the sides rounder. Standard is fitted to
+ * the inside edge in a photo of the Babolat Pure Aero VS, which came to 1.95 and 2.03. Isometric is
+ * fitted to the same edge of the Yonex VCORE Pro 97, Percept 97, Percept 100 and EZONE 100.
+ */
+export const SQUARENESS = {
+	standard: { across: 2, along: 2 },
+	isometric: { across: 2.6, along: 1.88 }
+};
+
+/**
+ * How far down from the tip each hoop shape is widest, as a share of its length, fitted to the
+ * same photos.
+ */
+export const WIDEST_FROM_TIP = { standard: 0.47, isometric: 0.43 };
 
 /** How wide a 1/4 inch strip is. */
 export const STRIP_WIDTH = 0.635;

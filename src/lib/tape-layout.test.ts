@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { Frame } from './specs-calculator';
 import {
 	buildableBumperGuardSpots,
@@ -10,6 +10,12 @@ import {
 	midpointFromTip,
 	spansTip
 } from './tape-layout';
+
+// Widest halfway, a standard hoop that is as long as it is wide is a circle, which has exact answers.
+vi.mock('./assumptions', async (original) => ({
+	...(await original<typeof import('./assumptions')>()),
+	WIDEST_FROM_TIP: { standard: 0.5, isometric: 0.43 }
+}));
 
 const isMultipleOfHalf = (length: number) => Number.isInteger(length * 2);
 

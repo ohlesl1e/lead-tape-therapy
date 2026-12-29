@@ -6,7 +6,9 @@ import {
 	type AllowedZones,
 	type Suggestion
 } from './suggestion-finder';
+import { stripCurve } from './hoop-geometry';
 import {
+	hoopLine,
 	resultingSpecs,
 	stripsToCut,
 	type ChangeableSpecs,
@@ -201,24 +203,22 @@ describe('comparing combinations of hoop positions', () => {
 	});
 
 	test('never overlaps tape inside the hoop', () => {
-		// The inside is a circle of radius 9 cm.
-		const round: Racquet = { ...racquet, hoop: { shape: 'standard', length: 20, width: 20 } };
+		// Small, so that strips have to share the room.
+		const small: Racquet = { ...racquet, hoop: { shape: 'standard', length: 20, width: 20 } };
 		let compared = 0;
 		for (const target of targets) {
-			const outcome = findSuggestions(round, target, tape);
+			const outcome = findSuggestions(small, target, tape);
 			for (const { spots } of 'suggestions' in outcome ? outcome.suggestions : []) {
 				const inside = hoopSpotsOf(spots).filter(({ zone }) => zone === 'inside-hoop');
-				// Distance from the tip along the circle, whose centre is 57.58 - 9 + 9 = 58.58 cm up.
-				const fromTip = (spot: HoopSpot) =>
-					'midpoint' in spot
-						? 9 * Math.acos(Math.min(1, Math.max(-1, (spot.midpoint - 58.58) / 9)))
-						: spot.hour === 12
-							? 0
-							: 9 * Math.PI;
+				/** The heights of the upper and lower ends of the longest strip on the right-hand side. */
+				const ends = (spot: HoopSpot) => {
+					const { outline, midpoint } = hoopLine(small, spot);
+					const places = stripCurve(outline, midpoint, spot.layers[0]);
+					return { upper: places[0].height, lower: places.at(-1)!.height };
+				};
 				for (let i = 1; i < inside.length; i++) {
 					const [a, b] = [inside[i - 1], inside[i]];
-					const room = fromTip(b) - fromTip(a);
-					expect((a.layers[0] + b.layers[0]) / 2).toBeLessThanOrEqual(room + 1e-3);
+					expect(ends(b).upper).toBeLessThanOrEqual(ends(a).lower + 1e-3);
 					compared++;
 				}
 			}

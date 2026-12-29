@@ -1,5 +1,11 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { pointWeight, resultingSpecs, stripsToCut, type Racquet } from './specs-calculator';
+
+// Widest halfway, a standard hoop that is as long as it is wide is a circle, which has exact answers.
+vi.mock('./assumptions', async (original) => ({
+	...(await original<typeof import('./assumptions')>()),
+	WIDEST_FROM_TIP: { standard: 0.5, isometric: 0.43 }
+}));
 
 const tape = { weightPerCm: 0.1 };
 /** Two rows of this weigh the same as one strip of the other. */

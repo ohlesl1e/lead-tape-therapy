@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { STRIP_WIDTH } from './assumptions';
 	import type { Place } from './hoop-geometry';
-	import { drawRacquet, INSIDE_HALF_DEPTH } from './racquet-diagram';
+	import { drawRacquet, INSIDE_HALF_DEPTH, THROAT_WIDTH } from './racquet-diagram';
 	import type { Frame, Spot } from './specs-calculator';
 	import { diagramDescription } from './wording';
 
@@ -48,8 +48,8 @@
 		aria-label={diagramDescription(frame, spots)}
 		viewBox="{-drawing.halfWidth} 0 {2 * drawing.halfWidth} {drawing.height + 0.2}"
 	>
-		<path class="throat edge" d={throatSide} />
-		<path class="throat" d={throatSide} />
+		<path class="throat edge" stroke-width={THROAT_WIDTH} d={throatSide} />
+		<path class="throat" stroke-width={THROAT_WIDTH - 0.2} d={throatSide} />
 		<path class="frame" d={handlePath} />
 		<path class="frame" d="{line(drawing.hoop.outside)}Z" />
 		<!-- The inside surface of the frame, with the strings halfway across it. -->
@@ -141,10 +141,6 @@
 	}
 	.throat {
 		stroke: var(--frame);
-		stroke-width: 1;
-	}
-	.throat.edge {
-		stroke-width: 1.2;
 	}
 	.inside {
 		fill: var(--surface);
