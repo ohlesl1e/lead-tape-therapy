@@ -21,6 +21,7 @@ import {
 	type ButtCapSpot,
 	type Frame,
 	type HandleSpot,
+	type HoopPlace,
 	type HoopSpot,
 	type InsideHoopSpot,
 	type PairedHoopSpot
@@ -74,24 +75,40 @@ function pairMidpoints(frame: Frame, hour: PairedHoopSpot['hour']): number[] {
 	return [...others, exact].sort((a, b) => a - b);
 }
 
+/** Every place around a clock position inside the hoop that can be measured with a ruler. */
+function placesAround(frame: Frame, hour: Hour): HoopPlace[] {
+	if (hour === 12 || hour === 6) return [{ hour }];
+	return pairMidpoints(frame, hour).map((midpoint) => ({ hour, midpoint }));
+}
+
+/** Every place a spot inside the hoop can go, from the tip down, except at hours already taken. */
+export function hoopPlaces(frame: Frame, taken: readonly Hour[] = []): HoopPlace[] {
+	const seen = new Set<number>();
+	return ([12, 2, 3, 4, 6] as const)
+		.filter((hour) => !taken.includes(hour))
+		.flatMap((hour) => placesAround(frame, hour).reverse())
+		.filter((place) => {
+			// Halfway between two clock positions belongs to both.
+			if (!('midpoint' in place)) return true;
+			const isNew = !seen.has(place.midpoint);
+			seen.add(place.midpoint);
+			return isNew;
+		});
+}
+
+/** Every spot at one place inside the hoop that can be cut with a ruler. */
+export function buildableSpotsAt(frame: Frame, place: HoopPlace): InsideHoopSpot[] {
+	const outline = insideOutline(frame.length, frame.hoop);
+	const longest =
+		'midpoint' in place
+			? longestPairStrip(outline, place.midpoint)
+			: longestCentredStrip(outline);
+	return buildableRows(longest).map((stacks) => ({ zone: 'inside-hoop', ...place, ...stacks }));
+}
+
 /** Every spot around a clock position inside the hoop that can be cut and placed with a ruler. */
 export function buildableInsideHoopSpots(frame: Frame, hour: Hour): InsideHoopSpot[] {
-	const outline = insideOutline(frame.length, frame.hoop);
-	if (hour === 12 || hour === 6) {
-		return buildableRows(longestCentredStrip(outline)).map((stacks) => ({
-			zone: 'inside-hoop',
-			hour,
-			...stacks
-		}));
-	}
-	return pairMidpoints(frame, hour).flatMap((midpoint) =>
-		buildableRows(longestPairStrip(outline, midpoint)).map((stacks) => ({
-			zone: 'inside-hoop' as const,
-			hour,
-			...stacks,
-			midpoint
-		}))
-	);
+	return placesAround(frame, hour).flatMap((place) => buildableSpotsAt(frame, place));
 }
 
 /** How far a spot sits above its exact clock position, in cm. Negative if it is below. */

@@ -1,5 +1,8 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { STACK } from './assumptions';
+	import type { Hour } from './hoop-geometry';
+	import PlaceSlider from './PlaceSlider.svelte';
 	import RacquetDiagram from './RacquetDiagram.svelte';
 	import SpecsTable from './SpecsTable.svelte';
 	import {
@@ -9,12 +12,14 @@
 		type ChangeableSpecs,
 		type BumperGuardSpot,
 		type CutStrips,
+		type HoopPlace,
 		type InsideHoopSpot,
 		type Racquet,
+		type Spot,
 		type Tape
 	} from './specs-calculator';
-	import type { Suggestion } from './suggestion-finder';
-	import { heightAboveClock, spansTip } from './tape-layout';
+	import { moveHoopSpot, type AllowedZones, type Suggestion } from './suggestion-finder';
+	import { heightAboveClock, hoopPlaces, spansTip } from './tape-layout';
 	import { CLOCK_LABELS, listMisses, spotInBrief, spotName, suggestionName } from './wording';
 
 	interface Props {
@@ -22,17 +27,47 @@
 		racquet: Racquet;
 		target: ChangeableSpecs;
 		tape: Tape;
+		allowed: AllowedZones;
 	}
 
-	let { suggestion, racquet, target, tape }: Props = $props();
+	let { suggestion, racquet, target, tape, allowed }: Props = $props();
+
+	/** The suggestion as it is after the player moved a hoop spot, until they go back. */
+	let moved: Suggestion | undefined = $state.raw();
+	const shown = $derived(moved ?? suggestion);
 
 	const id = $props.id();
-	const name = $derived(suggestionName(suggestion.spots));
-	const needsStringsOut = $derived(suggestion.spots.some(({ zone }) => zone === 'bumper-guard'));
+	const name = $derived(suggestionName(shown.spots));
+	const needsStringsOut = $derived(shown.spots.some(({ zone }) => zone === 'bumper-guard'));
 
 	const spotWeights = $derived(
-		suggestion.spots.map((spot) => ({ spot: spotName(spot), ...pointWeight(racquet, spot, tape) }))
+		shown.spots.map((spot) => ({ spot: spotName(spot), ...pointWeight(racquet, spot, tape) }))
 	);
+
+	const insideHoop = (spots: Spot[]) => spots.filter((spot) => spot.zone === 'inside-hoop');
+	/** The hour of each spot that can move, in the same order however far they move. */
+	let hours: Hour[] = $derived(insideHoop(suggestion.spots).map(({ hour }) => hour));
+	const movable = $derived(
+		hours.flatMap((hour) => insideHoop(shown.spots).find((spot) => spot.hour === hour) ?? [])
+	);
+	let sliders: HTMLDivElement | undefined = $state();
+
+	/** Hours that a spot can't move to, because other tape is there. */
+	const takenBeside = (moving: InsideHoopSpot) =>
+		shown.spots.flatMap((spot) => ('hour' in spot && spot !== moving ? spot.hour : []));
+
+	function move(index: number, place: HoopPlace) {
+		moved = moveHoopSpot(racquet, target, tape, shown, movable[index], place, allowed);
+		hours = hours.with(index, place.hour);
+	}
+
+	/** Moves the focus on, because the button that had it is gone. */
+	async function goBack() {
+		moved = undefined;
+		hours = insideHoop(suggestion.spots).map(({ hour }) => hour);
+		await tick();
+		sliders?.querySelector('input')?.focus();
+	}
 
 	const cutting = ({ count, length }: CutStrips) =>
 		count === 1 ? `1 strip, ${length} cm long` : `${count} strips, each ${length} cm long`;
@@ -115,21 +150,22 @@
 			<div>
 				<h3 {id}>{name}</h3>
 				<p>
-					{#if suggestion.misses.length === 0}
+					{#if shown.misses.length === 0}
 						<strong class="match">Match</strong>
 					{:else}
-						<strong class="miss">Near miss</strong> on {listMisses(suggestion.misses)}
+						<strong class="miss">Near miss</strong> on {listMisses(shown.misses)}
 					{/if}
 					{#if needsStringsOut}· needs the strings out{/if}
+					{#if moved}· moved by you{/if}
 				</p>
 				<ul class="brief">
-					{#each suggestion.spots as spot (spotName(spot))}
+					{#each shown.spots as spot (spotName(spot))}
 						<li>{spotInBrief(spot)}</li>
 					{/each}
 				</ul>
 				<p class="specs">
-					{suggestion.specs.weight.toFixed(1)} g · {suggestion.specs.balance.toFixed(2)} cm ·
-					{suggestion.specs.swingweight.toFixed(1)} kg·cm²
+					{shown.specs.weight.toFixed(1)} g · {shown.specs.balance.toFixed(2)} cm ·
+					{shown.specs.swingweight.toFixed(1)} kg·cm²
 				</p>
 			</div>
 		</summary>
@@ -140,14 +176,14 @@
 				before stringing.
 			</p>
 		{/if}
-		{#if suggestion.misses.length === 0}
+		{#if shown.misses.length === 0}
 			<p>This matches your target.</p>
 		{:else}
-			<p><strong class="miss">Near miss.</strong> This misses on {listMisses(suggestion.misses)}.</p>
+			<p><strong class="miss">Near miss.</strong> This misses on {listMisses(shown.misses)}.</p>
 		{/if}
 
 		<ul>
-			{#each suggestion.spots as spot (spotName(spot))}
+			{#each shown.spots as spot (spotName(spot))}
 				<li>
 					<h4>{spotName(spot)}</h4>
 					{#if spot.zone === 'handle'}
@@ -169,13 +205,50 @@
 			{/each}
 		</ul>
 
-		<RacquetDiagram frame={racquet} spots={suggestion.spots} />
+		{#if movable.length > 0}
+			<div class="move" role="group" aria-labelledby="{id}-move" bind:this={sliders}>
+				<h4 id="{id}-move">Move {movable.length === 1 ? 'the hoop spot' : 'a hoop spot'}</h4>
+				<p>
+					Everything else is worked out again around it. Both sides of a pair move together.
+					{#if movable.length > 1}
+						Other hoop spots stay near their clock positions, but may shift to make room.
+					{/if}
+				</p>
+				{#each movable as spot, i (i)}
+					<PlaceSlider
+						label={movable.length === 1 ? 'Position' : `Position of hoop spot ${i + 1}`}
+						places={hoopPlaces(racquet, takenBeside(spot))}
+						place={spot}
+						onmove={(place) => move(i, place)}
+					/>
+				{/each}
+				<p role="status">
+					{#if moved && moved.misses.length === 0}
+						Worked out again. This matches your target with tape there.
+					{:else if moved}
+						<strong class="miss">Your target can't be matched with tape there.</strong> This is the
+						closest result. It misses on {listMisses(moved.misses)}.
+					{/if}
+				</p>
+				{#if moved}
+					<button type="button" onclick={goBack}>Go back to the original suggestion</button>
+				{/if}
+			</div>
+		{/if}
+		{#if needsStringsOut}
+			<p>
+				Tape under the bumper guard has to be centred on 12 o'clock to stay under it, so it can't be
+				moved.
+			</p>
+		{/if}
+
+		<RacquetDiagram frame={racquet} spots={shown.spots} />
 
 		<SpecsTable
 			caption="Specs with this suggestion"
 			{target}
-			result={suggestion.specs}
-			misses={suggestion.misses}
+			result={shown.specs}
+			misses={shown.misses}
 		/>
 
 		<details class="weights">
@@ -286,6 +359,22 @@
 	.specs {
 		color: var(--muted);
 		font-variant-numeric: tabular-nums;
+	}
+	.move {
+		display: grid;
+		gap: 0.75rem;
+		margin: 1rem 0;
+	}
+	button {
+		width: 100%;
+		min-height: 2.75rem;
+		border: 1px solid var(--control);
+		border-radius: 0.375rem;
+		background: var(--surface);
+		color: var(--text);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
 	}
 	.match {
 		color: var(--accent);

@@ -1,5 +1,5 @@
 import type { Hour } from './hoop-geometry';
-import { stripsToCut, type Frame, type Spot } from './specs-calculator';
+import { stripsToCut, type Frame, type HoopPlace, type Spot } from './specs-calculator';
 import type { SpecName } from './suggestion-finder';
 
 /** How each hoop position is named to the player. */
@@ -21,6 +21,13 @@ export function suggestionName(spots: Spot[]): string {
 	if (positions.length > 0) return positions.join(' + ');
 	if (spots.length > 1) return 'Handle and butt cap';
 	return spots[0].zone === 'handle' ? 'Handle only' : 'Butt cap only';
+}
+
+/** Where a spot inside the hoop is, precisely enough to tell nearby places apart. */
+export function placeName(place: HoopPlace): string {
+	const label = CLOCK_LABELS[place.hour];
+	if (!('midpoint' in place)) return label;
+	return `${label}, midpoint ${place.midpoint.toFixed(1)} cm above the butt`;
 }
 
 export function spotName(spot: Spot): string {

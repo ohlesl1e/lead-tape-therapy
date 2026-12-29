@@ -89,7 +89,7 @@
 	</p>
 	<ol bind:this={list}>
 		{#each shown as suggestion, i (i)}
-			<li><SuggestionCard {suggestion} {racquet} {target} {tape} /></li>
+			<li><SuggestionCard {suggestion} {racquet} {target} {tape} {allowed} /></li>
 		{/each}
 	</ol>
 	{#if shown.length < suggestions.length}

@@ -493,3 +493,81 @@ test('each suggestion has a diagram with its tape to scale', async ({ page }) =>
 	}
 	expect([...zones].sort()).toEqual(['bumper-guard', 'butt-cap', 'handle', 'inside-hoop']);
 });
+
+test('a player moves a hoop spot and goes back', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await page.goto('/');
+	await page.getByLabel('Racquet length').fill('27');
+	await page.getByLabel('Hoop length').fill('34');
+	await page.getByLabel('Hoop width').fill('26');
+	const specs = { Current: ['300', '32', '300'], Target: ['306', '32.6', '319'] };
+	for (const [name, [weight, balance, swingweight]] of Object.entries(specs)) {
+		const group = page.getByRole('group', { name: `${name} specs` });
+		await group.getByLabel('Weight (g)').fill(weight);
+		await group.getByLabel('Balance').fill(balance);
+		await group.getByLabel('Swingweight').fill(swingweight);
+	}
+	await page.getByRole('button', { name: 'Suggest tape' }).click();
+	const report = page.getByRole('region', { name: 'Suggestions' });
+	await expect(report.getByRole('heading', { name: 'Suggestions' })).toBeFocused();
+
+	// Cards change their names when a spot moves, so go by their places.
+	const cards = report.getByRole('article');
+	const names = await cards.getByRole('heading', { level: 3 }).allInnerTexts();
+	const others = async () =>
+		(await cards.allInnerTexts()).filter((_, i) => i !== names.indexOf("Tip, 12 o'clock"));
+	const card = cards.nth(names.indexOf("Tip, 12 o'clock"));
+	await open(card);
+	const before = await card.innerText();
+	const othersBefore = await others();
+
+	const slider = card.getByRole('slider', { name: 'Position' });
+	const goBack = card.getByRole('button', { name: 'Go back to the original suggestion' });
+	await expect(slider).toHaveAttribute('aria-valuetext', "Tip, 12 o'clock");
+	await expect(goBack).toHaveCount(0);
+
+	// One step down it is a pair, and the instructions, specs and diagram follow.
+	await slider.press('ArrowLeft');
+	await expect(slider).toBeFocused();
+	await expect(slider).toHaveAttribute(
+		'aria-valuetext',
+		/^10 and 2 o'clock, midpoint \d+\.\d cm above the butt$/
+	);
+	await expect(card.getByRole('heading', { level: 3 })).toHaveText("10 and 2 o'clock");
+	await expect(card).toContainText('moved by you');
+	await expect(card).toContainText(/Stick one strip in each row\s+on both the left and right/);
+	await expect(card.getByRole('img', { name: /10 and 2: 4 ×/ })).toBeVisible();
+	await expect(goBack).toBeVisible();
+
+	// It stops at 6 o'clock, where this target is out of reach.
+	await slider.press('Home');
+	await expect(slider).toHaveAttribute('aria-valuetext', "6 o'clock");
+	await expect(card.getByRole('status')).toContainText(
+		/Your target can't be matched with tape there\. This is the\s+closest result\. It misses on/
+	);
+	await expect(card.locator('summary').first()).toContainText('Near miss');
+	await slider.press('ArrowLeft');
+	await expect(slider).toHaveAttribute('aria-valuetext', "6 o'clock");
+	expect(await others()).toEqual(othersBefore);
+	expect(await sidewaysOverflow(page)).toBe(0);
+
+	await goBack.press('Enter');
+	await expect(slider).toBeFocused();
+	await expect(slider).toHaveAttribute('aria-valuetext', "Tip, 12 o'clock");
+	expect(await card.innerText()).toBe(before);
+
+	// With two hoop spots, each has its own slider, and they stay in the same order.
+	const both = cards.nth(names.indexOf("Tip, 12 o'clock + 3 and 9 o'clock"));
+	await open(both);
+	const tip = both.getByRole('slider', { name: 'Position of hoop spot 1' });
+	const sides = both.getByRole('slider', { name: 'Position of hoop spot 2' });
+	await tip.press('Home');
+	await expect(both.getByRole('heading', { level: 3 })).toHaveText("3 and 9 o'clock + 6 o'clock");
+	await expect(tip).toBeFocused();
+	await expect(tip).toHaveAttribute('aria-valuetext', "6 o'clock");
+	await expect(sides).toHaveAttribute('aria-valuetext', /^3 and 9 o'clock/);
+	await sides.press('End');
+	await expect(sides).toHaveAttribute('aria-valuetext', "Tip, 12 o'clock");
+	await expect(tip).toHaveAttribute('aria-valuetext', "6 o'clock");
+	expect(await sidewaysOverflow(page)).toBe(0);
+});

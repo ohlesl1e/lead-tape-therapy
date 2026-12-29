@@ -1,5 +1,6 @@
 import {
 	COMBINED_PAIRS_STEP,
+	CUT_LENGTH_STEP,
 	MATCH_TOLERANCE,
 	MIN_COMBINED_STRIP_LENGTH
 } from './assumptions';
@@ -14,7 +15,9 @@ import {
 	type Addition,
 	type Racquet,
 	type ChangeableSpecs,
+	type HoopPlace,
 	type HoopSpot,
+	type InsideHoopSpot,
 	type Spot,
 	type Tape
 } from './specs-calculator';
@@ -23,6 +26,7 @@ import {
 	buildableFills,
 	buildableHandleSpots,
 	buildableInsideHoopSpots,
+	buildableSpotsAt,
 	heightAboveClock,
 	midpointFromTip
 } from './tape-layout';
@@ -119,47 +123,17 @@ export function findSuggestions(
 	if (currentMisses.length === 0) return { kind: 'already-matches' };
 
 	const candidatesFrom = candidateMaker(racquet, target, tape);
-	const handles = candidatesFrom(buildableHandleSpots());
-	const fills = allowed.buttCap ? candidatesFrom(buildableFills()) : [];
-	const handleOrNot = grouped([NOTHING, ...handles]);
-	const fillOrNot = grouped([NOTHING, ...fills]);
-	const oneOffHoop = grouped([NOTHING, ...fills, ...handles]);
-
+	const offHoop = groupOffHoop(candidatesFrom, allowed);
 	const hoopSpots = new Map(
-		HOOP_POSITIONS.map((position) => {
-			const spots: HoopSpot[] =
-				position === 'bumper-guard'
-					? buildableBumperGuardSpots(racquet)
-					: buildableInsideHoopSpots(racquet, position);
-			const candidates = candidatesFrom(spots);
-			const combinable = candidates.filter((_, i) => spots[i].layers[0] >= MIN_COMBINED_STRIP_LENGTH);
-			const withPairs = combinable.filter(({ spot, shift }) => {
-				if (!spot || !('layers' in spot)) return false;
-				const isOnStep = (value: number) => value % COMBINED_PAIRS_STEP === 0;
-				return isOnStep(spot.layers[0]) && (shift === 0 || ('midpoint' in spot && isOnStep(spot.midpoint)));
-			});
-			return [
-				position,
-				{
-					alone: grouped(candidates),
-					combined: combinable.length > 0 ? grouped(combinable) : undefined,
-					withPairs: withPairs.length > 0 ? grouped(withPairs) : undefined
-				}
-			];
-		})
+		HOOP_POSITIONS.map((position) => [
+			position,
+			groupOnHoop(candidatesFrom, buildableAround(racquet, position))
+		])
 	);
+	const partsOf = (combination: HoopPosition[]) =>
+		partsToSearch(combination, (position) => hoopSpots.get(position)!, offHoop);
 
-	const partsOf = (combination: HoopPosition[]): Group[] | undefined => {
-		const used = combination.map((position) => hoopSpots.get(position)!);
-		if (used.length === 1) return [used[0].alone, handleOrNot, fillOrNot];
-		const pairs = combination.filter((position) => position === 2 || position === 3 || position === 4);
-		const hoop = used.flatMap(
-			({ combined, withPairs }) => (pairs.length > 1 ? withPairs : combined) ?? []
-		);
-		if (hoop.length < used.length) return undefined;
-		return hoop.length < MAX_SPOTS ? [...hoop, oneOffHoop] : hoop;
-	};
-	const withoutHoopTape = bestOf(racquet.specs, target, [handleOrNot, fillOrNot])!;
+	const withoutHoopTape = bestOf(racquet.specs, target, [offHoop.handleOrNot, offHoop.fillOrNot])!;
 	const cards: Card[] = [];
 	if (withoutHoopTape.spots.length > 0) cards.push({ ...withoutHoopTape, combination: [] });
 	for (const combination of COMBINATIONS) {
@@ -176,10 +150,7 @@ export function findSuggestions(
 		cards.sort(compareCards);
 	}
 
-	const suggestions = shortlist(cards).map(({ spots }) => {
-		const specs = resultingSpecs(racquet, spots, tape);
-		return { spots, specs, misses: missedSpecs(specs, target) };
-	});
+	const suggestions = shortlist(cards).map(({ spots }) => suggestionOf(racquet, target, tape, spots));
 
 	if (suggestions.length === 0) {
 		return { kind: 'tape-cannot-help', misses: currentMisses, reach: reachOf(racquet, target) };
@@ -187,6 +158,132 @@ export function findSuggestions(
 	return suggestions[0].misses.length === 0
 		? { kind: 'suggestions', suggestions }
 		: { kind: 'suggestions', suggestions, reach: reachOf(racquet, target) };
+}
+
+/** With the specs always worked out from the rounded strips. */
+function suggestionOf(
+	racquet: Racquet,
+	target: ChangeableSpecs,
+	tape: Tape,
+	spots: Spot[]
+): Suggestion {
+	const specs = resultingSpecs(racquet, spots, tape);
+	return { spots, specs, misses: missedSpecs(specs, target) };
+}
+
+/**
+ * The closest suggestion with one of its spots inside the hoop moved to another place. Everything
+ * else is worked out again around it, except that the other hoop positions stay in use. So the spot
+ * can't move to one of those.
+ */
+export function moveHoopSpot(
+	racquet: Racquet,
+	target: ChangeableSpecs,
+	tape: Tape,
+	{ spots }: Suggestion,
+	moving: InsideHoopSpot,
+	place: HoopPlace,
+	allowed: AllowedZones = { buttCap: true }
+): Suggestion {
+	const others = spots
+		.filter((spot) => spot !== moving)
+		.flatMap((spot): HoopPosition[] => {
+			if (spot.zone === 'bumper-guard') return ['bumper-guard'];
+			return spot.zone === 'inside-hoop' ? [spot.hour] : [];
+		});
+	const combination = HOOP_POSITIONS.filter(
+		(position) => position === place.hour || others.includes(position)
+	);
+	const candidatesFrom = candidateMaker(racquet, target, tape);
+	const offHoop = groupOffHoop(candidatesFrom, allowed);
+	const search = (minCombinedLength: number) => {
+		const groupsAt = (position: HoopPosition) =>
+			groupOnHoop(
+				candidatesFrom,
+				position === place.hour
+					? buildableSpotsAt(racquet, place)
+					: buildableAround(racquet, position),
+				minCombinedLength
+			);
+		const parts = partsToSearch(combination, groupsAt, offHoop);
+		return parts && bestOf(racquet.specs, target, parts);
+	};
+	// Next to another spot there may only be room for shorter strips than would be worth suggesting.
+	const found = search(MIN_COMBINED_STRIP_LENGTH) ?? search(CUT_LENGTH_STEP);
+	if (!found) throw new Error('The other hoop positions leave no room for this place');
+	return suggestionOf(racquet, target, tape, found.spots);
+}
+
+/** The ways to use a hoop position, grouped for searching. */
+interface HoopGroups {
+	/** With no other hoop position. */
+	alone: Group;
+	/** With others, and with others where more than one is a pair. Undefined if there are none. */
+	combined?: Group;
+	withPairs?: Group;
+}
+
+function buildableAround(racquet: Racquet, position: HoopPosition): HoopSpot[] {
+	return position === 'bumper-guard'
+		? buildableBumperGuardSpots(racquet)
+		: buildableInsideHoopSpots(racquet, position);
+}
+
+function groupOnHoop(
+	candidatesFrom: CandidateMaker,
+	spots: HoopSpot[],
+	minCombinedLength = MIN_COMBINED_STRIP_LENGTH
+): HoopGroups {
+	const candidates = candidatesFrom(spots);
+	const combinable = candidates.filter((_, i) => spots[i].layers[0] >= minCombinedLength);
+	const isOnStep = (value: number) => value % COMBINED_PAIRS_STEP === 0;
+	// When there is only one place to try, it doesn't have to be on the step.
+	const isOnePlace = new Set(spots.map((spot) => ('midpoint' in spot ? spot.midpoint : 0))).size === 1;
+	const withPairs = combinable.filter(({ spot, shift }) => {
+		if (!spot || !('layers' in spot)) return false;
+		const isPlaceTried =
+			isOnePlace || shift === 0 || ('midpoint' in spot && isOnStep(spot.midpoint));
+		return isPlaceTried && isOnStep(spot.layers[0]);
+	});
+	return {
+		alone: grouped(candidates),
+		combined: combinable.length > 0 ? grouped(combinable) : undefined,
+		withPairs: withPairs.length > 0 ? grouped(withPairs) : undefined
+	};
+}
+
+/** Handle strips and a fill, both optional. */
+interface OffHoopGroups {
+	handleOrNot: Group;
+	fillOrNot: Group;
+	/** For when there is only one spot left. */
+	oneOrNot: Group;
+}
+
+function groupOffHoop(candidatesFrom: CandidateMaker, allowed: AllowedZones): OffHoopGroups {
+	const handles = candidatesFrom(buildableHandleSpots());
+	const fills = allowed.buttCap ? candidatesFrom(buildableFills()) : [];
+	return {
+		handleOrNot: grouped([NOTHING, ...handles]),
+		fillOrNot: grouped([NOTHING, ...fills]),
+		oneOrNot: grouped([NOTHING, ...fills, ...handles])
+	};
+}
+
+/** What to choose from for each spot. Undefined if the hoop has no room for the combination. */
+function partsToSearch(
+	combination: HoopPosition[],
+	groupsAt: (position: HoopPosition) => HoopGroups,
+	{ handleOrNot, fillOrNot, oneOrNot }: OffHoopGroups
+): Group[] | undefined {
+	const used = combination.map(groupsAt);
+	if (used.length === 1) return [used[0].alone, handleOrNot, fillOrNot];
+	const pairs = combination.filter((position) => position === 2 || position === 3 || position === 4);
+	const hoop = used.flatMap(
+		({ combined, withPairs }) => (pairs.length > 1 ? withPairs : combined) ?? []
+	);
+	if (hoop.length < used.length) return undefined;
+	return hoop.length < MAX_SPOTS ? [...hoop, oneOrNot] : hoop;
 }
 
 /** The best way to use a combination of hoop positions. Empty if it leaves the hoop alone. */
@@ -294,12 +391,14 @@ const NOTHING: Candidate = {
 	shift: 0
 };
 
+type CandidateMaker = (spots: Spot[]) => Candidate[];
+
 /** Makes candidates, measuring each length at each place on the hoop only once. */
 function candidateMaker(
 	racquet: Racquet,
 	target: ChangeableSpecs,
 	tape: Tape
-): (spots: Spot[]) => Candidate[] {
+): CandidateMaker {
 	const measured = new Map<string, Addition>();
 	const additionOfLayer = (spot: HoopSpot, length: number): Addition => {
 		const height = 'midpoint' in spot ? spot.midpoint : spot.hour;

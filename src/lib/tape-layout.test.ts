@@ -6,6 +6,7 @@ import {
 	buildableHandleSpots,
 	buildableInsideHoopSpots,
 	heightAboveClock,
+	hoopPlaces,
 	midpointFromTip,
 	spansTip
 } from './tape-layout';
@@ -87,6 +88,23 @@ describe('buildable hoop spots', () => {
 			expect(spot.layers[0] / 2).toBeLessThanOrEqual(toCentreline + 1e-3);
 		}
 	});
+});
+
+test('places for a spot inside the hoop run down from the tip to 6 o\'clock', () => {
+	// The inside is a circle of radius 9 cm around 58 cm up. Pairs reach from 4:30 to 1:30.
+	const round: Frame = { length: 68, hoop: { shape: 'standard', length: 20, width: 20 } };
+	const places = hoopPlaces(round);
+	expect(places[0]).toEqual({ hour: 12 });
+	expect(places.at(-1)).toEqual({ hour: 6 });
+	const midpoints = places.flatMap((place) => ('midpoint' in place ? place.midpoint : []));
+	expect(midpoints).toHaveLength(places.length - 2);
+	expect(midpoints).toEqual([...new Set(midpoints)].sort((a, b) => b - a));
+	expect(midpoints[0]).toBe(64);
+	expect(midpoints.at(-1)).toBe(52);
+	expect(places).toContainEqual({ hour: 3, midpoint: 58 });
+	expect(places).toContainEqual({ hour: 2, midpoint: 62.5 });
+	expect(hoopPlaces(round, [12, 3, 4]).map(({ hour }) => hour)).not.toContain(3);
+	expect(hoopPlaces(round, [2, 3, 4])).toEqual([{ hour: 12 }, { hour: 6 }]);
 });
 
 describe('buildable spots under the bumper guard', () => {

@@ -1,14 +1,22 @@
 import { describe, expect, test } from 'vitest';
-import type { Hour } from './hoop-geometry';
-import { findSuggestions, FIRST_SUGGESTIONS, type AllowedZones, type Suggestion } from './suggestion-finder';
+import {
+	findSuggestions,
+	FIRST_SUGGESTIONS,
+	moveHoopSpot,
+	type AllowedZones,
+	type Suggestion
+} from './suggestion-finder';
 import {
 	resultingSpecs,
 	stripsToCut,
 	type ChangeableSpecs,
+	type HoopPlace,
 	type HoopSpot,
+	type InsideHoopSpot,
 	type Racquet,
 	type Spot
 } from './specs-calculator';
+import { hoopPlaces, midpointFromTip } from './tape-layout';
 
 const tape = { weightPerCm: 0.1 };
 const racquet: Racquet = {
@@ -304,6 +312,77 @@ describe('comparing combinations of hoop positions', () => {
 		expect(suggestions.map(combinationOf)).toEqual(['']);
 	});
 
+});
+
+describe('moving a hoop spot', () => {
+	/** The suggestion for a combination, and the same one with its spot at an hour moved. */
+	const move = (
+		target: ChangeableSpecs,
+		combination: string,
+		hour: number,
+		place: HoopPlace,
+		allowed?: AllowedZones
+	) => {
+		const original = suggest(target, allowed).find((s) => combinationOf(s) === combination)!;
+		const spot = original.spots.find(
+			(s): s is InsideHoopSpot => s.zone === 'inside-hoop' && s.hour === hour
+		)!;
+		return { original, moved: moveHoopSpot(racquet, target, tape, original, spot, place, allowed) };
+	};
+
+	test('works out the cut lengths and the other spots again', () => {
+		const target = resultingSpecs(racquet, [pair(3, 48.5, 16), handle(4, 12, 9)], tape);
+		const { original, moved } = move(target, '2', 2, { hour: 3, midpoint: 48.5 });
+		expect(moved.misses).toEqual([]);
+		expect(moved.spots[0]).toMatchObject({ zone: 'inside-hoop', hour: 3, midpoint: 48.5 });
+		expect(moved.spots).not.toEqual(original.spots);
+		expect(moved.specs).toEqual(resultingSpecs(racquet, moved.spots, tape));
+	});
+
+	test('can turn a strip across the tip into a pair, and a pair into one', () => {
+		const target = { weight: 306, balance: 32.6, swingweight: 319 };
+		const lower = move(target, '12', 12, { hour: 2, midpoint: 60 }).moved;
+		expect(lower.spots[0]).toMatchObject({ hour: 2, midpoint: 60 });
+		const higher = move(target, '2', 2, { hour: 12 }).moved;
+		expect(higher.spots[0]).toMatchObject({ hour: 12, rows: 2 });
+		expect(higher.spots[0]).not.toHaveProperty('midpoint');
+	});
+
+	test('keeps the other hoop positions, and never more than three spots', () => {
+		const target = { weight: 330, balance: 33, swingweight: 345 };
+		const { moved } = move(target, '12 + 3', 3, { hour: 4, midpoint: 46 });
+		expect(combinationOf(moved)).toBe('12 + 4');
+		expect(moved.spots.length).toBeLessThanOrEqual(3);
+		const past = move(target, '12 + 3', 12, { hour: 6 }).moved;
+		expect(combinationOf(past)).toBe('3 + 6');
+	});
+
+	test('makes room for it beside the other hoop positions', () => {
+		// 10 and 2 has to move up or get shorter when 3 and 9 comes right up to it.
+		const target = { weight: 330, balance: 33, swingweight: 345 };
+		const places = hoopPlaces(racquet);
+		const nearest = places.find(({ hour }) => hour === 3)!;
+		const { moved } = move(target, '2 + 3', 3, nearest);
+		const [upper, lower] = moved.spots as InsideHoopSpot[];
+		expect(lower).toMatchObject(nearest);
+		const room = midpointFromTip(racquet, lower) - midpointFromTip(racquet, upper);
+		expect((upper.layers[0] + lower.layers[0]) / 2).toBeLessThanOrEqual(room + 1e-3);
+	});
+
+	test('gives the closest result and names its misses when the target cannot be matched', () => {
+		const target = resultingSpecs(racquet, [centred(12, 18)], tape);
+		const { moved } = move(target, '12', 12, { hour: 6 });
+		expect(moved.spots[0]).toMatchObject({ hour: 6 });
+		expect(moved.misses.length).toBeGreaterThan(0);
+	});
+
+	test('leaves out the butt cap when it is switched off', () => {
+		const target = { weight: 330, balance: 30, swingweight: 306 };
+		const usesFill = ({ spots }: Suggestion) => spots.some(({ zone }) => zone === 'butt-cap');
+		const place = { hour: 3, midpoint: 50 } as const;
+		expect(usesFill(move(target, '3', 3, place).moved)).toBe(true);
+		expect(usesFill(move(target, '3', 3, place, { buttCap: false }).moved)).toBe(false);
+	});
 });
 
 describe('under the bumper guard', () => {

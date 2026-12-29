@@ -80,6 +80,9 @@ export interface PairedHoopSpot extends Stacks {
 
 export type InsideHoopSpot = CentredHoopSpot | PairedHoopSpot;
 
+/** Where a spot inside the hoop goes, whatever tape it has. */
+export type HoopPlace = Pick<CentredHoopSpot, 'hour'> | Pick<PairedHoopSpot, 'hour' | 'midpoint'>;
+
 /** Tape under the bumper guard, on the outside of the hoop. The strings have to be out to fit it. */
 export interface BumperGuardSpot extends Stacks {
 	zone: 'bumper-guard';
