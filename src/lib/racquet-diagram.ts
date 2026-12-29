@@ -80,6 +80,32 @@ function stripsOfSpot(frame: Frame, spot: Spot): DrawnStrip[] {
 	);
 }
 
+/** A level line through the midpoint of the strips at a spot. */
+export interface MidpointLine {
+	/** Above the butt. */
+	height: number;
+	/** Where its label goes, which is moved up or down if the next one would be in the way. */
+	labelHeight: number;
+}
+
+/** The least distance between the middles of two labels. */
+export const LABEL_SPACING = 1.8;
+
+function midpointLines(frame: Frame, spots: Spot[]): MidpointLine[] {
+	const heights = spots
+		.flatMap((spot) => {
+			if (spot.zone === 'butt-cap') return [];
+			return spot.zone === 'handle' ? spot.midpoint : hoopLine(frame, spot).midpoint;
+		})
+		.sort((a, b) => b - a);
+	const lines: MidpointLine[] = [];
+	for (const height of heights) {
+		const highest = (lines.at(-1)?.labelHeight ?? Infinity) - LABEL_SPACING;
+		lines.push({ height, labelHeight: Math.min(height, highest) });
+	}
+	return lines;
+}
+
 /** The right-hand side of the throat, which carries straight on from the hoop and bends to the handle. */
 function throatSide(frame: Frame, outside: Outline): Drawing['throat'] {
 	const start = frame.length - THROAT_START * frame.hoop.length;
@@ -103,6 +129,8 @@ export interface Drawing {
 	bumperGuard?: Place[];
 	/** Each layer after the one it goes on top of. */
 	strips: DrawnStrip[];
+	/** From the tip down. A fill has no midpoint, so it has no line. */
+	midpoints: MidpointLine[];
 	fill?: { bottom: number; height: number };
 }
 
@@ -125,6 +153,7 @@ export function drawRacquet(frame: Frame, spots: Spot[]): Drawing {
 			? stripCurve(outside, outside.tipHeight, longestCentredStrip(outside, 12), BUMPER_GUARD_OFFSET)
 			: undefined,
 		strips: spots.flatMap((spot) => stripsOfSpot(frame, spot)),
+		midpoints: midpointLines(frame, spots),
 		fill: fill && { bottom: FILL.height - fillHeight / 2, height: fillHeight }
 	};
 }

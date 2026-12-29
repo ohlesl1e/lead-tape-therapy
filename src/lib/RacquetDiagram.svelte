@@ -24,6 +24,16 @@
 	const line = (places: Place[]) => `M${places.map(at).join('L')}`;
 	const mirror = ({ across, height }: Place) => ({ across: -across, height });
 
+	/** Room to the right of the racquet for the heights of the midpoints. */
+	const LABEL_WIDTH = 7.8;
+	/** Each line runs level across the racquet, then bends to its label if that had to move. */
+	const midpointPath = (height: number, labelHeight: number) =>
+		line([
+			{ across: -drawing.halfWidth, height },
+			{ across: drawing.halfWidth, height },
+			{ across: drawing.halfWidth + 0.9, height: labelHeight }
+		]);
+
 	const throatSide = $derived.by(() => {
 		const { from, bend, to } = drawing.throat;
 		return [[from, bend, to], [from, bend, to].map(mirror)]
@@ -46,7 +56,7 @@
 	<svg
 		role="img"
 		aria-label={diagramDescription(frame, spots)}
-		viewBox="{-drawing.halfWidth} 0 {2 * drawing.halfWidth} {drawing.height + 0.2}"
+		viewBox="{-drawing.halfWidth} 0 {2 * drawing.halfWidth + LABEL_WIDTH} {drawing.height + 0.2}"
 	>
 		<path class="throat edge" stroke-width={THROAT_WIDTH} d={throatSide} />
 		<path class="throat" stroke-width={THROAT_WIDTH - 0.2} d={throatSide} />
@@ -78,10 +88,17 @@
 				d={line(places)}
 			/>
 		{/each}
+		{#each drawing.midpoints as { height, labelHeight }, i (i)}
+			<path class="midpoint" d={midpointPath(height, labelHeight)} />
+			<text x={drawing.halfWidth + 1.2} y={drawing.height - labelHeight} dy="0.35em">
+				{height.toFixed(1)} cm
+			</text>
+		{/each}
 	</svg>
 	<figcaption>
 		<p>
-			{#if layerCount > 0}The strips' lengths and places along the frame are to scale.{/if}
+			{#if layerCount > 0}The strips' lengths and places along the frame are to scale.
+				Each level line marks the midpoint of the strips it crosses, with its height above the butt.{/if}
 			{#if has('inside-hoop')}
 				The inside of the hoop is opened out flat. The dashed line is where the strings go, with one
 				row on each side.
@@ -122,13 +139,14 @@
 		--layer-1: light-dark(#1f6b45, #7fcfa3);
 		--layer-2: light-dark(#a9e2c1, #17452e);
 		--layer-3: light-dark(#0c2417, #f0fff6);
+		--midpoint: light-dark(#b3261e, #ff9d94);
 		--frame: light-dark(#e3e7e4, #2c332f);
 		margin: 1rem 0;
 	}
 	svg {
 		display: block;
 		width: 100%;
-		max-width: 18rem;
+		max-width: 22rem;
 		margin: 0 auto;
 	}
 	path {
@@ -156,6 +174,14 @@
 	}
 	.bumper-guard {
 		stroke: var(--line);
+	}
+	.midpoint {
+		stroke: var(--midpoint);
+		stroke-width: 0.14;
+	}
+	text {
+		fill: currentColor;
+		font-size: 1.6px;
 	}
 	.fill {
 		fill: var(--layer-1);

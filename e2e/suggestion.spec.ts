@@ -446,7 +446,14 @@ test('each suggestion has a diagram with its tape to scale', async ({ page }) =>
 		const diagram = card.getByRole('img', { name: /^Diagram of the racquet .* an isometric hoop/ });
 		await expect(diagram).toBeVisible();
 		await expect(card.locator('figcaption')).not.toContainText(/\d\s*cm/);
-		await expect(diagram.locator('text')).toHaveCount(0);
+		// Every spot with strips has a line at its midpoint, and the instructions agree on the height.
+		const spotsWithStrips = await card.locator('.brief li', { hasNotText: 'Butt cap' }).count();
+		const labels = (await diagram.locator('text').allTextContents()).map((label) => label.trim());
+		expect(labels).toHaveLength(spotsWithStrips);
+		const instructions = await card.innerText();
+		for (const [, height] of instructions.matchAll(/every midpoint ([\d.]+) cm above the butt/g)) {
+			expect(labels).toContain(`${height} cm`);
+		}
 		const drawn = await diagram.locator('path[data-zone]').evaluateAll((paths) =>
 			paths.map((path) => ({
 				zone: path.getAttribute('data-zone'),
