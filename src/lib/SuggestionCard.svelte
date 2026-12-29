@@ -170,6 +170,8 @@
 			</div>
 		</summary>
 		<div class="body">
+		<div class="columns">
+		<div class="words">
 		{#if needsStringsOut}
 			<p>
 				<strong>Needs the strings out.</strong> Save this for a restring, and tape under the bumper guard
@@ -242,8 +244,13 @@
 			</p>
 		{/if}
 
-		<RacquetDiagram frame={racquet} spots={shown.spots} />
+		</div>
 
+		<div class="drawing">
+			<RacquetDiagram frame={racquet} spots={shown.spots} />
+		</div>
+
+		<div class="numbers">
 		<SpecsTable
 			caption="Specs with this suggestion"
 			{target}
@@ -273,6 +280,8 @@
 				</tbody>
 			</table>
 		</details>
+		</div>
+		</div>
 		</div>
 	</details>
 </article>
@@ -345,6 +354,32 @@
 	}
 	.body {
 		padding: 0 1rem 1rem;
+		container-type: inline-size;
+	}
+	.drawing {
+		margin: 1rem 0;
+	}
+	/* With room for it, the drawing goes beside the rest and stays in view while a spot is moved. */
+	@container (min-width: 34rem) {
+		.columns {
+			display: grid;
+			grid-template: 'words drawing' auto 'numbers drawing' 1fr / 1fr 15rem;
+			column-gap: 1.5rem;
+		}
+		.words {
+			grid-area: words;
+		}
+		.numbers {
+			grid-area: numbers;
+			margin-top: 1rem;
+		}
+		.drawing {
+			grid-area: drawing;
+			position: sticky;
+			top: 1rem;
+			align-self: start;
+			margin: 0;
+		}
 	}
 	.brief {
 		display: flex;

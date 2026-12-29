@@ -25,7 +25,7 @@
 	const mirror = ({ across, height }: Place) => ({ across: -across, height });
 
 	/** Room to the right of the racquet for the heights of the midpoints. */
-	const LABEL_WIDTH = 7.8;
+	const LABEL_WIDTH = 8.8;
 	/** Each line runs level across the racquet, then bends to its label if that had to move. */
 	const midpointPath = (height: number, labelHeight: number) =>
 		line([
@@ -96,23 +96,6 @@
 		{/each}
 	</svg>
 	<figcaption>
-		<p>
-			{#if layerCount > 0}The strips' lengths and places along the frame are to scale.
-				Each level line marks the midpoint of the strips it crosses, with its height above the butt.{/if}
-			{#if has('inside-hoop')}
-				The inside of the hoop is opened out flat. The dashed line is where the strings go, with one
-				row on each side.
-			{/if}
-			{#if has('bumper-guard')}
-				The tape on the outside of the hoop goes under the bumper guard.
-			{/if}
-			{#if has('handle')}
-				The sides of the handle are opened out flat, so that every strip shows.
-			{/if}
-			{#if has('butt-cap')}
-				The block in the butt cap is the fill, drawn taller the more it weighs.
-			{/if}
-		</p>
 		{#if layerCount > 1}
 			<ul>
 				{#each { length: layerCount }, layer (layer)}
@@ -131,6 +114,26 @@
 				{/each}
 			</ul>
 		{/if}
+		<details>
+			<summary>About this drawing</summary>
+			<p>
+				{#if layerCount > 0}The strips' lengths and places along the frame are to scale.
+					Each level line marks the midpoint of the strips it crosses, with its height above the butt.{/if}
+				{#if has('inside-hoop')}
+					The inside of the hoop is opened out flat. The dashed line is where the strings go, with one
+					row on each side.
+				{/if}
+				{#if has('bumper-guard')}
+					The tape on the outside of the hoop goes under the bumper guard.
+				{/if}
+				{#if has('handle')}
+					The sides of the handle are opened out flat, so that every strip shows.
+				{/if}
+				{#if has('butt-cap')}
+					The block in the butt cap is the fill, drawn taller the more it weighs.
+				{/if}
+			</p>
+		</details>
 	</figcaption>
 </figure>
 
@@ -141,12 +144,12 @@
 		--layer-3: light-dark(#0c2417, #f0fff6);
 		--midpoint: light-dark(#b3261e, #ff9d94);
 		--frame: light-dark(#e3e7e4, #2c332f);
-		margin: 1rem 0;
+		margin: 0;
 	}
 	svg {
 		display: block;
 		width: 100%;
-		max-width: 22rem;
+		max-width: 15rem;
 		margin: 0 auto;
 	}
 	path {
@@ -181,7 +184,7 @@
 	}
 	text {
 		fill: currentColor;
-		font-size: 1.6px;
+		font-size: 1.9px;
 	}
 	.fill {
 		fill: var(--layer-1);
@@ -201,6 +204,11 @@
 	}
 	p {
 		margin: 0;
+	}
+	summary {
+		min-height: 2.75rem;
+		padding: 0.625rem 0;
+		cursor: pointer;
 	}
 	ul {
 		display: flex;

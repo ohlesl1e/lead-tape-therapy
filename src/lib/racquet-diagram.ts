@@ -89,7 +89,7 @@ export interface MidpointLine {
 }
 
 /** The least distance between the middles of two labels. */
-export const LABEL_SPACING = 1.8;
+export const LABEL_SPACING = 2.1;
 
 function midpointLines(frame: Frame, spots: Spot[]): MidpointLine[] {
 	const heights = spots
